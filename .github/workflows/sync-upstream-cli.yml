@@ -1,0 +1,156 @@
+name: Sync upstream and release Linux CLI
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-upstream-cli-release
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync fork main and tags from upstream
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge upstream main and mirror version tags
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/microsoft/FreeHand.git
+          git fetch --no-tags upstream main
+          if ! git merge-base --is-ancestor upstream/main HEAD; then
+            git merge --no-edit -m "Sync with microsoft/FreeHand main" upstream/main
+            git push origin HEAD:main
+          fi
+          git fetch --force --no-tags upstream 'refs/tags/v*:refs/tags/v*'
+          git push origin 'refs/tags/v*:refs/tags/v*'
+
+  detect:
+    name: Detect new upstream version
+    needs: sync
+    runs-on: ubuntu-22.04
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - name: Find latest upstream tag and check fork release assets
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag=$(git ls-remote --tags --refs https://github.com/microsoft/FreeHand.git 'refs/tags/v*' \
+            | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
+          test -n "$tag"
+          version="${tag#v}"
+          assets=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null || true)
+          release=true
+          if printf '%s\n' "$assets" | grep -qx "freehand-${version}-linux-x64.tar.gz"; then
+            if printf '%s\n' "$assets" | grep -qx "freehand-${version}-linux-arm64.tar.gz"; then
+              release=false
+            fi
+          fi
+          {
+            echo "tag=${tag}"
+            echo "version=${version}"
+            echo "release=${release}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Latest upstream tag: ${tag}; build release: ${release}"
+
+  build:
+    name: Build linux-${{ matrix.arch }} CLI
+    needs: detect
+    if: needs.detect.outputs.release == 'true'
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ needs.detect.outputs.tag }}
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+      - name: Verify tag matches package version
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: |
+          source_version=$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' src/freehand/__init__.py)
+          test "$source_version" = "$VERSION"
+      - name: Build Linux CLI with PyInstaller
+        run: |
+          uv python install 3.12
+          uv run --managed-python --python 3.12 --with pyinstaller==6.22.3 \
+            pyinstaller --noconfirm --clean --onedir --name freehand \
+            --distpath dist-cli --workpath build-cli --specpath build-cli \
+            --collect-all freehand --collect-all anthropic --collect-all prompt_toolkit \
+            --collect-all rich --hidden-import freehand.terminal_child \
+            --hidden-import freehand.__main__ desktop/bundle_entry.py
+          FREEHAND_HOME="$(mktemp -d)" dist-cli/freehand/freehand --version
+      - name: Package tarball
+        env:
+          VERSION: ${{ needs.detect.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          tar -czf "freehand-${VERSION}-linux-${ARCH}.tar.gz" -C dist-cli/freehand freehand _internal
+          ls -lh "freehand-${VERSION}-linux-${ARCH}.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: freehand-${{ needs.detect.outputs.version }}-linux-${{ matrix.arch }}
+          path: freehand-${{ needs.detect.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    name: Publish Linux CLI release
+    needs: [sync, detect, build]
+    if: needs.detect.outputs.release == 'true'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: freehand-*
+          path: dist
+          merge-multiple: true
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.detect.outputs.tag }}
+          VERSION: ${{ needs.detect.outputs.version }}
+        run: |
+          x64="dist/freehand-${VERSION}-linux-x64.tar.gz"
+          arm64="dist/freehand-${VERSION}-linux-arm64.tar.gz"
+          test -f "$x64"
+          test -f "$arm64"
+          (cd dist && sha256sum "freehand-${VERSION}-linux-x64.tar.gz" \
+            "freehand-${VERSION}-linux-arm64.tar.gz" > "SHA256SUMS-linux-${VERSION}.txt")
+          checksums="dist/SHA256SUMS-linux-${VERSION}.txt"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$x64" "$arm64" "$checksums" --clobber
+          else
+            gh release create "$TAG" "$x64" "$arm64" "$checksums" --verify-tag \
+              --title "Freehand ${TAG} Linux CLI" \
+              --notes "Standalone Linux CLI builds for Freehand ${TAG} (x64 and arm64)."
+          fi
