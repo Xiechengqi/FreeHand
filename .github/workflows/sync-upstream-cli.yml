@@ -1,3 +1,6 @@
+# Syncs microsoft/FreeHand into this fork and publishes Linux CLI releases.
+# The sync job needs repository secret SYNC_TOKEN (repo + workflow scopes) to push
+# upstream changes that touch .github/workflows and to mirror upstream tags.
 name: Sync upstream and release Linux CLI
 
 on:
@@ -16,13 +19,20 @@ jobs:
   sync:
     name: Sync fork main and tags from upstream
     runs-on: ubuntu-22.04
-    permissions:
-      contents: write
     steps:
+      - name: Require SYNC_TOKEN
+        env:
+          SYNC_TOKEN: ${{ secrets.SYNC_TOKEN }}
+        run: |
+          test -n "$SYNC_TOKEN" || {
+            echo "Missing repository secret SYNC_TOKEN (repo + workflow scopes)" >&2
+            exit 1
+          }
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: main
           fetch-depth: 0
+          token: ${{ secrets.SYNC_TOKEN }}
       - name: Merge upstream main and mirror version tags
         run: |
           git config user.name "github-actions[bot]"

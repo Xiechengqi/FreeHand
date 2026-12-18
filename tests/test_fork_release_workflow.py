@@ -17,7 +17,8 @@ def test_fork_workflow_syncs_upstream_main_and_tags_before_detecting_versions():
     assert 'cron: "17 */6 * * *"' in source and "  workflow_dispatch:" in source
     assert "concurrency:\n  group: sync-upstream-cli-release\n  cancel-in-progress: false" in source
     sync = job(source, "sync")
-    assert "    permissions:\n      contents: write\n" in sync
+    assert "Require SYNC_TOKEN" in sync and "token: ${{ secrets.SYNC_TOKEN }}" in sync
+    assert "    permissions:\n      contents: write\n" not in sync
     assert "https://github.com/microsoft/FreeHand.git" in sync
     assert "git merge --no-edit" in sync and "git push origin HEAD:main" in sync
     assert "refs/tags/v*:refs/tags/v*" in sync
