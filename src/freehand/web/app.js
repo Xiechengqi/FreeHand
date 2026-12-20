@@ -1107,8 +1107,7 @@ function settle(change) {
 function foldTurn(end = view.clock) {
   const root = view.replayRoot || log;
   const stick = nearBottom();
-  const anchor = view.replaying ? null : root.lastElementChild;
-  const top = anchor ? anchor.getBoundingClientRect().top : 0;
+  let anchor, top;
   const finished = end;
   let nodes = [];
   let last = null;                                    // the nodes after the turn's last message from the person
@@ -1116,6 +1115,14 @@ function foldTurn(end = view.clock) {
   for (let n = root.lastElementChild; n && !n.matches(".turn:not(.live)"); n = n.previousElementSibling) {
     if (n === view.working) continue;
     if (!n.matches(".you")) { nodes.unshift(n); continue; }
+    // The trailing Working line moves or disappears. Anchor only a visible answer that survives the fold.
+    if (!last && !stick && !view.replaying) {
+      const reply = [...nodes].reverse().find((x) => x.matches(".say:not(.think)"));
+      if (reply) {
+        const rect = reply.getBoundingClientRect(), viewport = log.getBoundingClientRect();
+        if (rect.bottom > viewport.top && rect.top < viewport.bottom) { anchor = reply; top = rect.top; }
+      }
+    }
     last = last || nodes;
     foldRun(nodes, (end - Number(n.dataset.at)) / 1000);
     if (!n.matches(".queued")) { start = n; break; }
@@ -1135,7 +1142,7 @@ function foldTurn(end = view.clock) {
     }
   }
   if (stick) toBottom();                              // else what the person is reading stays where it is
-  else if (anchor) log.scrollTop += anchor.getBoundingClientRect().top - top;
+  else if (anchor && anchor.parentNode === root) log.scrollTop += anchor.getBoundingClientRect().top - top;
 }
 
 function setWorking(on) {
@@ -3645,6 +3652,23 @@ for (const images of Object.values(draftImages)) {
 const draftKey = () => view.session || `new:${view.cwd || ""}`;
 let draftTimer = 0;
 const draftsTouched = new Set();                      // only these are this tab's to write: another tab has its own
+// The same for attachments. Their lists change in place, and a file's preview is added to it later, so what tells is a
+// copy of them as this tab last loaded or saved them.
+const copyAttachments = (all) => Object.fromEntries(
+  Object.entries(all).map(([key, list]) => [key, list.map((item) => ({ ...item }))]));
+const attachmentsSaved = { "freehand.draftImages": copyAttachments(draftImages),
+                           "freehand.draftFiles": copyAttachments(draftFiles) };
+function saveAttachments(name, all) {
+  const before = attachmentsSaved[name], now = copyAttachments(all);
+  const same = (a = [], b = []) => a.length === b.length
+    && a.every((item, i) => Object.keys({ ...item, ...b[i] }).every((k) => item[k] === b[i][k]));
+  const changed = Object.keys({ ...before, ...now }).filter((key) => !same(before[key], now[key]));
+  attachmentsSaved[name] = now;
+  if (!changed.length) return;
+  const stored = recall(name, {});
+  for (const key of changed) { if (now[key]?.length) stored[key] = now[key]; else delete stored[key]; }
+  keep(name, stored);
+}
 function saveDrafts() {
   clearTimeout(draftTimer);
   try {
@@ -3654,8 +3678,8 @@ function saveDrafts() {
     const keys = Object.keys(stored);
     for (const key of keys.slice(0, Math.max(0, keys.length - 40))) delete stored[key];   // bounded
     localStorage.setItem("freehand.drafts", JSON.stringify(stored));
-    keep("freehand.draftImages", draftImages);
-    keep("freehand.draftFiles", draftFiles);
+    saveAttachments("freehand.draftImages", draftImages);
+    saveAttachments("freehand.draftFiles", draftFiles);
   } catch { /* full or private */ }
 }
 addEventListener("storage", (event) => {               // typed in another tab: known here, for a switch to it
