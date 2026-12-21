@@ -2210,7 +2210,8 @@ class Interactive:
         text = shown[pick]["text"]
         cut = self.cut_point(record, text, sum(1 for f in firsts[:pick] if f == firsts[pick]))
         changes: list[tuple[str, str]] = []
-        if record and record.get("commit") and not self.snaps.disabled:
+        if (record and record.get("commit") and not self.snaps.disabled
+                and self.snaps.has_checkpoint(record["commit"])):
             try:
                 changes = self.snaps.changes_since(record["commit"])
             except SnapshotError:
@@ -2233,11 +2234,11 @@ class Interactive:
         if "code" in what and record:
             try:
                 try:
-                    self.snaps.restore_to(record["commit"])
+                    self.snaps.restore_to(record["commit"], require_end=True)
                 except SnapshotConflict as exc:
                     if not self.overwrite_ok(exc):
                         return
-                    self.snaps.restore_to(record["commit"], force=True)
+                    self.snaps.restore_to(record["commit"], require_end=True, force=True)
             except SnapshotError as exc:
                 self.say(f"The files could not be restored: {exc}", "err")
                 return
@@ -2325,7 +2326,7 @@ class Interactive:
         last = entries[-1]
         changes = self.snaps.changes_since(last["commit"])
         if not changes:
-            self.snaps._save(entries[:-1])
+            self.snaps.drop(last["commit"])
             self.say(f"No file changes since before “{label_text(last)}”. /undo again to go further back.", "dim")
             return
         names = {"A": "remove (added)", "M": "restore", "D": "restore (deleted)"}
