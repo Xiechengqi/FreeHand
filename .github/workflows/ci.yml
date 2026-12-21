@@ -53,7 +53,9 @@ jobs:
           tar -xzf actionlint.tar.gz actionlint
           ./actionlint -color -shellcheck= -pyflakes= "$GITHUB_WORKSPACE"/.github/workflows/*.yml
       - name: Check CI contracts and documentation assets
-        run: uv run --no-sync pytest -q tests/test_ci.py tests/test_release_workflows.py tests/test_brand_assets.py
+        run: >-
+          uv run --no-sync pytest -q tests/test_ci.py tests/test_release_workflows.py
+          tests/test_fork_release_workflow.py tests/test_brand_assets.py
       - name: Build wheel and source distribution
         run: uv build
 

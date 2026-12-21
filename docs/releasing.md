@@ -74,6 +74,28 @@ npm run test:updates
 A configured workflow is not evidence that a signed installer has shipped. See
 [desktop/README.md](../desktop/README.md) for signing, notarization and update-feed requirements.
 
+## Standalone Linux CLI in this fork
+
+The [fork workflow](../.github/workflows/sync-upstream-cli.yml) packages the latest stable upstream `vX.Y.Z`
+tag. Choose the archive for the C library in the environment where Freehand will run. Use `uname -m` for the CPU
+architecture and replace `VERSION` below with the tag number without the leading `v`.
+
+| Architecture | glibc (Ubuntu) | musl (Alpine) |
+| --- | --- | --- |
+| `x86_64` | `freehand-VERSION-linux-x64.tar.gz` | `freehand-VERSION-linux-musl-x64.tar.gz` |
+| `aarch64` | `freehand-VERSION-linux-arm64.tar.gz` | `freehand-VERSION-linux-musl-arm64.tar.gz` |
+
+Verify the archive against its entry in `SHA256SUMS-linux-VERSION.txt`. Extract it into an empty directory and
+keep `freehand` next to `_internal/`. Run `./freehand --version` and `./freehand doctor` to check the installation.
+The Alpine packages include Python and work without glibc or gcompat. Install Bash for shell commands and Git for
+undo snapshots.
+
+The scheduled or manually dispatched workflow uses native Ubuntu runners for each architecture. It builds musl
+packages inside Alpine 3.23.4 and tests them in a fresh Alpine container with networking disabled. Each archive
+must have the expected ELF loader and pass version, help and local web checks. When the latest release is
+incomplete, the workflow checks existing archives against GitHub's SHA-256 digests and tests them again.
+It uploads only missing archives, then replaces the checksum file. A retry also repairs a stale checksum file.
+
 ## Before publishing
 
 1. Confirm the applicable Microsoft open-source, security, third-party and branding approvals with the maintainers.

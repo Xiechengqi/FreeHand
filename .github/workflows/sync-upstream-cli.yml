@@ -54,7 +54,12 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
+      matrix: ${{ steps.version.outputs.matrix }}
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - name: Find latest upstream tag and check fork release assets
         id: version
         env:
@@ -64,70 +69,78 @@ jobs:
           tag=$(git ls-remote --tags --refs https://github.com/microsoft/FreeHand.git 'refs/tags/v*' \
             | sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)
           test -n "$tag"
-          version="${tag#v}"
-          assets=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null || true)
-          release=true
-          if printf '%s\n' "$assets" | grep -qx "freehand-${version}-linux-x64.tar.gz"; then
-            if printf '%s\n' "$assets" | grep -qx "freehand-${version}-linux-arm64.tar.gz"; then
-              release=false
-            fi
-          fi
-          {
-            echo "tag=${tag}"
-            echo "version=${version}"
-            echo "release=${release}"
-          } >> "$GITHUB_OUTPUT"
-          echo "Latest upstream tag: ${tag}; build release: ${release}"
+          python3 .github/scripts/linux_cli_release.py detect "$tag"
 
   build:
-    name: Build linux-${{ matrix.arch }} CLI
+    name: Check linux-${{ matrix.target }} CLI
     needs: detect
     if: needs.detect.outputs.release == 'true'
     runs-on: ${{ matrix.runner }}
-    permissions:
-      contents: read
+    timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: ubuntu-22.04
-          - arch: arm64
-            runner: ubuntu-22.04-arm
+      matrix: ${{ fromJSON(needs.detect.outputs.matrix) }}
+    env:
+      ALPINE_IMAGE: alpine:3.23.4@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11
+      VERSION: ${{ needs.detect.outputs.version }}
+      ARCHIVE: ${{ matrix.archive }}
     steps:
+      # Packaging scripts belong to the fork. Keep them separate from the upstream source tag.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ needs.detect.outputs.tag }}
-          fetch-depth: 1
+          path: source
           persist-credentials: false
-      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
       - name: Verify tag matches package version
-        env:
-          VERSION: ${{ needs.detect.outputs.version }}
         run: |
-          source_version=$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' src/freehand/__init__.py)
+          source_version=$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' source/src/freehand/__init__.py)
           test "$source_version" = "$VERSION"
-      - name: Build Linux CLI with PyInstaller
-        run: |
-          uv python install 3.12
-          uv run --managed-python --python 3.12 --with pyinstaller==6.22.3 \
-            pyinstaller --noconfirm --clean --onedir --name freehand \
-            --distpath dist-cli --workpath build-cli --specpath build-cli \
-            --collect-all freehand --collect-all anthropic --collect-all prompt_toolkit \
-            --collect-all rich --hidden-import freehand.terminal_child \
-            --hidden-import freehand.__main__ desktop/bundle_entry.py
-          FREEHAND_HOME="$(mktemp -d)" dist-cli/freehand/freehand --version
-      - name: Package tarball
+          mkdir dist
+      - name: Reuse the published archive when backfilling a release
+        if: matrix.digest != ''
         env:
-          VERSION: ${{ needs.detect.outputs.version }}
-          ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DIGEST: ${{ matrix.digest }}
         run: |
-          tar -czf "freehand-${VERSION}-linux-${ARCH}.tar.gz" -C dist-cli/freehand freehand _internal
-          ls -lh "freehand-${VERSION}-linux-${ARCH}.tar.gz"
+          gh release download "v$VERSION" --pattern "$ARCHIVE" --dir dist
+          echo "$DIGEST  dist/$ARCHIVE" | sha256sum -c -
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
+        if: matrix.digest == '' && !startsWith(matrix.target, 'musl-')
+        with:
+          working-directory: source
+      - name: Build glibc CLI on Ubuntu
+        if: matrix.digest == '' && !startsWith(matrix.target, 'musl-')
+        run: cd source && sh ../.github/scripts/build_linux_cli.sh "../dist/$ARCHIVE"
+      - name: Build musl CLI on Alpine
+        if: matrix.digest == '' && startsWith(matrix.target, 'musl-')
+        run: |
+          docker run --rm -e ARCHIVE -v "$PWD/source:/source:ro" -v "$PWD/dist:/dist" \
+            -v "$PWD/.github/scripts:/scripts:ro" -w /build "$ALPINE_IMAGE" sh -ec '
+              apk add --no-cache binutils python3 uv
+              cp -R /source/. .
+              sh /scripts/build_linux_cli.sh "/dist/$ARCHIVE"
+            '
+      - name: Verify ELF loader and test the packaged CLI and web server
+        env:
+          LOADER: ${{ matrix.loader }}
+        run: |
+          tar -xOzf "dist/$ARCHIVE" freehand > "$RUNNER_TEMP/freehand"
+          readelf -lW "$RUNNER_TEMP/freehand" | grep -F "[Requesting program interpreter: $LOADER]"
+          if [[ "$LOADER" == /lib/ld-musl-* ]]; then
+            docker run --rm -i --network none -v "$PWD/dist:/dist:ro" "$ALPINE_IMAGE" \
+              sh -s -- "/dist/$ARCHIVE" "$VERSION" < .github/scripts/smoke_linux_cli.sh
+          else
+            sh .github/scripts/smoke_linux_cli.sh "dist/$ARCHIVE" "$VERSION"
+          fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: freehand-${{ needs.detect.outputs.version }}-linux-${{ matrix.arch }}
-          path: freehand-${{ needs.detect.outputs.version }}-linux-${{ matrix.arch }}.tar.gz
+          name: freehand-${{ needs.detect.outputs.version }}-linux-${{ matrix.target }}
+          path: dist/${{ matrix.archive }}
           if-no-files-found: error
 
   publish:
@@ -138,6 +151,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: freehand-*
@@ -148,19 +165,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.detect.outputs.tag }}
-          VERSION: ${{ needs.detect.outputs.version }}
-        run: |
-          x64="dist/freehand-${VERSION}-linux-x64.tar.gz"
-          arm64="dist/freehand-${VERSION}-linux-arm64.tar.gz"
-          test -f "$x64"
-          test -f "$arm64"
-          (cd dist && sha256sum "freehand-${VERSION}-linux-x64.tar.gz" \
-            "freehand-${VERSION}-linux-arm64.tar.gz" > "SHA256SUMS-linux-${VERSION}.txt")
-          checksums="dist/SHA256SUMS-linux-${VERSION}.txt"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$x64" "$arm64" "$checksums" --clobber
-          else
-            gh release create "$TAG" "$x64" "$arm64" "$checksums" --verify-tag \
-              --title "Freehand ${TAG} Linux CLI" \
-              --notes "Standalone Linux CLI builds for Freehand ${TAG} (x64 and arm64)."
-          fi
+        run: python3 .github/scripts/linux_cli_release.py publish "$TAG"
