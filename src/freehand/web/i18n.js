@@ -13,6 +13,8 @@
     "Collapse queued message": "收起排队消息",
     "Waiting messages": "待发送消息", "Queued for after this turn": "排队中，当前轮结束后发送",
     "Waiting to be sent": "等待发送",
+    "Starting the conversation…": "正在开始会话…", "Go back": "回到那里",
+    "Message not sent. It is kept as a draft where you wrote it.": "消息未发送，已保存为原处的草稿。",
     ["This running service cannot queue a separate turn. Your message has not been sent. "
       + "Wait for running tasks to finish, then restart the local service; reloading the window is not enough."]:
       "当前本地服务不支持排队到下一轮，消息尚未发送。请等待正在运行的任务结束后重启本地服务；仅刷新窗口不够。",
@@ -576,9 +578,10 @@
   const roots = "#side,#head,#drawer,#dialog,dialog,.pop,#findbar,#dock,#notice,#toasts,.termdock,#log .welcome,"
     + "#log details.work > summary,#log .turn > summary,#log .retry-status,#log .transport-warning,"
     + "#log .foot,#log .ctx,#log .tag,#log .chip,#latest";
-  function update() {
-    scheduled = false;
-    for (const root of document.querySelectorAll(roots)) {
+  const pending = new Set();
+  function update(regions) {
+    for (const root of regions) {
+      if (!root.isConnected) continue;
       // A closed drawer keeps its previews mounted. Opening it updates the header and schedules another pass.
       if (root.id === "drawer" && root.hidden) continue;
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -604,19 +607,41 @@
           // a tooltip with a key in it ("Hide the sidebar (⌘B)") is found by pattern, as text is
           const to = original === null ? null : translate(original);
           if (!to) { if (node.hasAttribute(originalKey)) node.removeAttribute(originalKey); continue; }
-          node.setAttribute(originalKey, original);
-          node.setAttribute(key, language === "zh" ? to : original);
+          if (node.getAttribute(originalKey) !== original) node.setAttribute(originalKey, original);
+          const value = language === "zh" ? to : original;
+          if (now !== value) node.setAttribute(key, value);
         }
       }
     }
+    // Our own text and tooltip writes don't need another frame.
+    observer.takeRecords();
+    pending.clear();
   }
-  const observer = new MutationObserver(() => {
-    if (!scheduled) { scheduled = true; requestAnimationFrame(update); }
+  const observer = new MutationObserver((changes) => {
+    for (const { target, addedNodes } of changes) {
+      const parent = target.nodeType === Node.TEXT_NODE ? target.parentElement : target;
+      const root = parent?.closest(roots);
+      if (root) { pending.add(root); continue; }
+      // A turn can arrive with its summary and footer already inside it.
+      for (const node of addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        if (node.matches(roots)) pending.add(node);
+        for (const child of node.querySelectorAll(roots)) pending.add(child);
+      }
+    }
+    if (!scheduled && pending.size) {
+      scheduled = true;
+      requestAnimationFrame(() => {
+        scheduled = false;
+        update(pending);
+      });
+    }
   });
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true,
+    attributeFilter: ["placeholder", "aria-label", "title"] });
   window.freehandLanguage = (value) => {
     language = value;
     document.documentElement.lang = value === "zh" ? "zh-CN" : "en";
-    update();
+    update(document.querySelectorAll(roots));
   };
 })();
