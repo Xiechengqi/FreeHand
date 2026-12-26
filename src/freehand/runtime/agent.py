@@ -68,7 +68,7 @@ StreamFailure, StreamInterrupted = _providers.StreamFailure, _providers.StreamIn
 iter_sse, read_stream = _providers.iter_sse, _providers.read_stream
 image_mime = _providers.image_mime
 
-VERSION = "0.1.6"
+VERSION = "0.2.0"
 H = Path(os.environ.get("FREEHAND_SESSION", "/freehand"))
 RUNTIME_DIR = Path(__file__).resolve().parent
 RETRY_DELAY_S = 0.2
@@ -754,6 +754,7 @@ class Agent:
         self.saved_len: int = 0             # number of items in the transcript.json we last wrote
         self.saved_bytes: int = 0           # its size
         self.edited_pending: bool = False   # an edited transcript has not yet been accepted by the API
+        self._edit_tail: list[dict[str, Any]] = []  # current turn items outside the provisional edit
         self.context_est: int | None = None # the estimated context after an edit, until a request reports usage
         self.notes: list[str] = []          # harness notes queued for the next turn
         self.state_loaded = False           # start() has read the session's transcript and metadata
@@ -998,6 +999,7 @@ class Agent:
         self.request_ends = []
         self._last_wire, self._keepalive_off = None, False
         self.edited_pending = False
+        self._edit_tail.clear()
         if before:
             self.notes.append(f"[harness] the person switched the model from {previous} to {model}. "
                               f"{self.h / 'transcript.json'} was converted to the "
@@ -1055,6 +1057,10 @@ class Agent:
         if hasattr(self, "provider"):
             self.items = _images.capture(self)
         self.meta["transcript_edit_pending"] = self.edited_pending
+        if self.edited_pending and self._edit_tail:
+            self.meta["transcript_edit_tail"] = self._edit_tail.copy()
+        else:
+            self.meta.pop("transcript_edit_tail", None)
         raw = write_json(self.h / "transcript.json", {"items": self.items})
         self.saved_bytes = len(raw)
         self.transcript_sha = sha(raw)
@@ -1081,15 +1087,20 @@ class Agent:
             self.notes.append(f"[harness] transcript.json was edited but could not be loaded ({exc}); the previous transcript is used.")
             self.transcript_sha = sha(raw)
             return
-        before = self.saved_len
+        before, bytes_before = self.saved_len, self.saved_bytes
         old = self.items[:before]
         viewed = viewed_images(old, items) if when != "between turns" else None
         extra = items[before:]
         append_view = (when == "mid-turn" and bool(extra) and items[:before] == old
                        and all(_image_message(item) for item in extra))
         self.trace.edit(self.meta["turn"], when, old, items)
+        if not self.edited_pending:
+            self._edit_tail = tail
         self.items = self.items + extra if append_view else items + tail
         self.transcript_sha = sha(raw)
+        if not append_view:
+            # What the file now holds, so that a second edit before the next save takes only the items added after it.
+            self.saved_len, self.saved_bytes = len(items), len(raw)
         self.edited_pending = True
         self.meta["transcript_edits"] += 1
         kept = f"; the {len(tail)} items of the current turn were appended after them" if tail and not append_view else ""
@@ -1100,9 +1111,9 @@ class Agent:
         t1, i0, i1 = estimate_tokens(t0, old, items)
         self.context_est = t1
         self.journal("transcript_edit", when=when, items_before=before, items_after=len(items), tail=len(tail),
-                     bytes_before=self.saved_bytes, bytes_after=len(raw), tokens_before=t0 or None, tokens_after_est=t1,
+                     bytes_before=bytes_before, bytes_after=len(raw), tokens_before=t0 or None, tokens_after_est=t1,
                      images_before=i0, images_after=i1, viewed=viewed)
-        self.observe("transcript_edit", when=when, before=before, after=len(items), bytes_before=self.saved_bytes,
+        self.observe("transcript_edit", when=when, before=before, after=len(items), bytes_before=bytes_before,
                      bytes_after=len(raw), tokens_before=t0 or None, tokens_after_est=t1, images_before=i0,
                      images_after=i1, viewed=viewed)
 
@@ -1163,6 +1174,7 @@ class Agent:
         if type(meta.get("turn")) is not int or meta["turn"] < 0:
             self.meta["turn"] = self._recover_turn()
         self.edited_pending = bool(self.meta.get("transcript_edit_pending"))
+        self._edit_tail = list(meta.get("transcript_edit_tail", ())) if self.edited_pending else []
         p = self.h / "transcript.json"
         if not p.exists():
             return bool(meta)
@@ -1858,6 +1870,23 @@ class Agent:
             self.finish(status, summary)
             return 1 if status in ("error", "stopped_usage_limit") else 0
 
+    def _append_user(self, text: str, images: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        item = self.provider.user([{"type": "input_text", "text": text}, *(images or [])])
+        if self.edited_pending and images:
+            # The recovery tail and the transcript must share the snapshot, not the inline attachment.
+            item = _images.capture(self, pending=item)[0]
+        self.items.append(item)
+        if self.edited_pending:
+            self._edit_tail.append(item)
+        return item
+
+    def cut_items(self, cut: int) -> None:
+        """Drop the items from *cut* on, also from what a rejected edit would put back."""
+        for item in reversed(self.items[cut:]):
+            if self._edit_tail and self._edit_tail[-1] == item:
+                self._edit_tail.pop()
+        self.items = self.items[:cut]
+
     def add_user_context(self, text: str) -> None:
         """Interactive, between turns: something the person shares without asking for a turn (e.g. `!command`).
         Raises SessionBusy while another Freehand process runs a turn of this session."""
@@ -1865,9 +1894,11 @@ class Agent:
         with self._session_lock():
             self.sync()
             self.load_transcript_if_edited(when="between turns")
-            self.items.append(self.provider.user([{"type": "input_text", "text": text}]))
+            self._append_user(text)
             self.journal("user", text=text, context_only=True)
             self.save_transcript()
+            if self.edited_pending:
+                self.save_meta()
 
     def submit(self, text: str, images: list[dict[str, Any]] | None = None, clear_cancel: bool = True,
                on_cancel: Callable[[], None] | None = None, *, interactive: bool = True) -> tuple[str, str]:
@@ -1882,10 +1913,12 @@ class Agent:
                 self._check_cancel()
                 self.load_transcript_if_edited(when="between turns")    # e.g. edited by the person with /context
                 self.flush_notes()
-                self.items.append(self.provider.user([{"type": "input_text", "text": text}, *(images or [])]))
+                self._append_user(text, images)
                 self.journal("user", text=text, images=len(images or []))
                 self.meta["status"] = "running"
                 self.save_transcript()
+                if self.edited_pending:
+                    self.save_meta()
                 status, summary = self.run_turn(interactive=interactive)
                 if status == "done":  # A headless follow-up still replies within a resumable session.
                     status = "replied"
@@ -1945,11 +1978,15 @@ class Agent:
                 self.items = frozen
                 self.save_transcript()
             self.flush_notes()
-            for text, images in self.take_pending():
-                message = self.provider.user([{"type": "input_text", "text": text}, *images])
-                self.items.append(message)
+            pending = self.take_pending()
+            for text, images in pending:
+                message = self._append_user(text, images)
                 if rollback is not None:  # A message arrived while the forced summary was running.
                     rollback[0].append(message.copy())
+            if pending and self.edited_pending:
+                self.save_transcript()
+                self.save_meta()
+            for text, images in pending:
                 self.journal("user", text=text, queued=True, images=len(images))
                 self.observe("delivered", text=text, images=images)
             m["turn"] += 1
@@ -1990,7 +2027,8 @@ class Agent:
                 # Only a manual edit should revert immediately. A compacted tail may just need the same
                 # image, tool-pair or reasoning repair as an ordinary request, without paying for a new summary.
                 if rollback is None and self.edited_pending and exc.rejects_transcript_edit() and last_good.is_file():
-                    self.items = json.loads(_osutil.read_text(last_good))["items"]
+                    self.items = json.loads(_osutil.read_text(last_good))["items"] + self._edit_tail
+                    self._edit_tail = []
                     reason = f"HTTP {exc.status}" if exc.status in (400, 422) else "stream validation"
                     self.append_note(f"[harness] the API rejected your edited transcript ({reason}); "
                                      f"the last accepted transcript was restored. Error: {exc.body[:1500]}")
@@ -2030,6 +2068,8 @@ class Agent:
                     # Retrying the restored, over-threshold history would pay for the same summary again.
                     self.meta["rejected_compaction"] = self._summary_key
                     self.items, self.edited_pending = rollback
+                    if not self.edited_pending:
+                        self._edit_tail.clear()
                     self.context_est = _compaction.context_tokens(self)
                     self.journal("transcript_revert", reason="compaction", error=exc.body[:1500])
                     self.save_transcript()
@@ -2051,6 +2091,7 @@ class Agent:
                 return "error", f"{exc}"
             self.meta.pop("rejected_compaction", None)
             self.edited_pending = False      # the API accepted what we sent
+            self._edit_tail.clear()
             if resp.get("_steered"):
                 self.steered(list(resp["_steered"]))
             self.account(resp)
