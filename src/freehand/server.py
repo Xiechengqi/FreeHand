@@ -35,14 +35,14 @@ import urllib.parse
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 
 from freehand import (__version__, attachments, connections, export, mcp, modelicons, session, session_search,
                       snapshots, ui, usercommands, workbench)
 from freehand.control import IMAGES_MAX, ControlError, Controller, history
 from freehand.html_preview import HTML_FILES, HTMLPreviews
 from freehand.runtime import auth, osutil, providers
-from freehand.runtime.agent import plan_signs
+from freehand.runtime.agent import Resume, plan_signs
 
 WEB = Path(__file__).resolve().parent / "web"
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -82,6 +82,14 @@ KEYS = {name: (f"{spec['label']} API key", spec["provider"], spec["api_key_env"]
         for name, spec in session.SERVICES.items() if spec.get("api_key_env")}
 
 
+def sidebar_limits(value: Any) -> dict[str, int]:
+    """The recent lists cannot show more rows than the first page of the overview."""
+    if not isinstance(value, dict):
+        return {}
+    return {key: n for key, n in value.items() if key in ("conversations", "sessions", "projects")
+            and type(n) is int and 1 <= n <= MAX_LISTED}
+
+
 class ApiError(Exception):
     def __init__(self, status: int, message: str, code: str = "error", **extra: Any) -> None:
         super().__init__(message)
@@ -100,7 +108,12 @@ DOWNLOAD_MAX = 100_000_000
 TEXT_PREVIEW_MAX = 2_000_000
 
 
-def linked_file(c: Controller, raw: str) -> Path:
+def file_location(path: Path) -> dict[str, str]:
+    return {"path": str(path), "name": path.name,
+            "reveal_label": "Show in Finder" if sys.platform == "darwin" else "Show in folder"}
+
+
+def linked_file(c: Controller, raw: str, *, purpose: Literal["access", "menu", "reveal"] = "access") -> Path:
     """Use the session's actual cwd (also for No project), never the server's launch directory.
 
     Resolve symlinks before checking the same roots and registered Git worktrees used for reply images.
@@ -128,11 +141,17 @@ def linked_file(c: Controller, raw: str) -> Path:
     roots = {workdir, c.dir.resolve(), Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}
     try:
         path = Path(raw).expanduser()
+        # Keep only explicitly named locations: an absolute path or a path under the current user's home.
+        own_home = raw.startswith(("~/", "~" + os.sep))
+        location = path if path.is_absolute() and (own_home or not raw.startswith("~")) else None
         path = (path if path.is_absolute() else workdir / path).resolve()
         if (not any(path == r or r in path.parents for r in roots)
                 and not workbench.in_related_worktree(workdir, path)):
-            raise ApiError(404, "This file is outside the session's working directory, its Git worktrees, "
-                           "and the session or temporary directories.")
+            # Never reveal a symlink target or return file metadata for an external menu.
+            if purpose != "reveal" or path != location:
+                extra = {"location": file_location(path)} if purpose == "menu" and path == location else {}
+                raise ApiError(404, "This file is outside the session's working directory, its Git worktrees, "
+                               "and the session or temporary directories.", **extra)
         if not path.is_file():
             raise ApiError(404, "This file no longer exists, or is not a regular file.")
         return path
@@ -143,11 +162,10 @@ def linked_file(c: Controller, raw: str) -> Path:
 def linked_file_info(path: Path) -> dict[str, Any]:
     # The executable bit is not meaningful on Windows; the extension allowlist still applies there.
     can_open = path.suffix.lower() in OPEN_FILES and (os.name == "nt" or not os.access(path, os.X_OK))
-    return {"path": str(path), "name": path.name, "can_open": can_open,
+    return {**file_location(path), "can_open": can_open,
             "can_browse": path.suffix.lower() in HTML_FILES,
             "can_edit": path.suffix.lower() in EDITOR_FILES or path.name in ("Makefile", "Dockerfile"),
-            "can_preview": can_open and sys.platform == "darwin" and path.suffix.lower() in PREVIEW_FILES,
-            "reveal_label": "Show in Finder" if sys.platform == "darwin" else "Show in folder"}
+            "can_preview": can_open and sys.platform == "darwin" and path.suffix.lower() in PREVIEW_FILES}
 
 
 def file_preview(path: Path) -> dict[str, Any]:
@@ -200,7 +218,7 @@ def file_preview(path: Path) -> dict[str, Any]:
 
 def linked_file_action(path: Path, action: str, *, browser_url: str = "", editor: str = "code") -> None:
     info = linked_file_info(path)
-    if action not in ("open", "reveal", "preview", "browser", "editor"):
+    if action not in ("open", "preview", "browser", "editor"):
         raise ApiError(400, "Unknown file action.")
     if action == "open" and not info["can_open"]:
         raise ApiError(415, "This type of file is not opened automatically. Use Show in folder or Download instead.")
@@ -210,6 +228,10 @@ def linked_file_action(path: Path, action: str, *, browser_url: str = "", editor
         raise ApiError(415, "Open in browser is available for HTML pages.")
     if action == "editor" and (not info["can_edit"] or editor not in ("code", "cursor", "windsurf", "zed")):
         raise ApiError(415, "Choose a supported editor and a text or code file.")
+    run_file_command(path, action, browser_url=browser_url, editor=editor)
+
+
+def run_file_command(path: Path, action: str, *, browser_url: str = "", editor: str = "code") -> None:
     target = browser_url if action == "browser" else str(path)
     if action == "editor":
         apps = {"code": "Visual Studio Code", "cursor": "Cursor", "windsurf": "Windsurf", "zed": "Zed"}
@@ -239,6 +261,42 @@ def linked_file_action(path: Path, action: str, *, browser_url: str = "", editor
             raise ApiError(409, "The system could not open this file. Check that a suitable application is installed.")
     except (OSError, subprocess.TimeoutExpired):
         raise ApiError(409, "The system could not open this file. Use Download or Copy path instead.") from None
+
+
+def project_names(paths: list[str], aliases: dict[str, str]) -> dict[str, str]:
+    """Prefer a saved name, otherwise show just enough parent folders to distinguish the projects."""
+    # Count even the renamed folders so editing one label doesn't change any of the others.
+    parts = {p: Path(p).parts for p in paths}
+    counts = Counter(folders[i:] for folders in parts.values() for i in range(len(folders)))
+    names = {}
+    for path, folders in parts.items():
+        if aliases.get(path):
+            names[path] = aliases[path]
+            continue
+        size = 1
+        while size < len(folders) and counts[folders[-size:]] > 1:
+            size += 1
+        names[path] = Path(*folders[-size:]).as_posix()
+    return names
+
+
+def project_matches(name: str, path: str | None, needle: str) -> bool:
+    return needle in name.casefold() or (path is not None and needle in Path(path).name.casefold())
+
+
+def open_settings_file() -> None:
+    path = session.settings_path()
+    # Open even malformed settings for repair. Exclusive creation never overwrites a concurrent save.
+    try:
+        with path.open("x", encoding="utf-8") as file:
+            file.write("{}\n")
+    except FileExistsError:
+        pass
+    except OSError:
+        raise ApiError(409, "Could not create config.json. Check the settings folder permissions.") from None
+    if not path.is_file():
+        raise ApiError(409, "The settings path is not a regular file.")
+    linked_file_action(path.resolve(), "open")
 
 
 def _interactive(s: dict[str, Any]) -> bool:
@@ -376,28 +434,26 @@ class Hub:
         hidden = set(saved.get("hidden") or []) - {str(cwd)}
         every = set(every)
         shown = [p for p in list(rows) + fresh if p not in hidden]
-        # two folders of one name (~/a/proj, ~/b/proj) read as two "proj": the one above tells them apart
-        names = [Path(p).name or p for p in shown]
-        counts = Counter(names)
+        names = project_names(shown, saved.get("names") or {})
         projects = []
-        for p, name in zip(shown[:max(limit, 1)], names):
-            if counts[name] > 1 and Path(p).parent.name:
-                name = f"{Path(p).parent.name}/{name}"
+        for p in shown[:max(limit, 1)]:
             listed = rows.get(p, [])
-            project = {"path": p, "name": name, "missing": not Path(p).is_dir(),
+            project = {"path": p, "name": names[p], "missing": not Path(p).is_dir(),
                        "count": len(listed), "archived": archived.get(p, 0)}
             if sessions:
                 listed.sort(key=lambda s: not s.get("pinned"))  # stable: pinned first, each part newest first
-                project["sessions"] = [self.row(s) for s in (listed if p in every else listed[:MAX_LISTED])]
+                page = listed if p in every else listed[:MAX_LISTED]
+                project["sessions"] = [self.row(s, names) for s in page]
             projects.append(project)
         return projects
 
-    def row(self, s: dict[str, Any]) -> dict[str, Any]:
+    def row(self, s: dict[str, Any], names: dict[str, str] | None = None) -> dict[str, Any]:
         """A session as the sidebar lists it."""
         c = self.controllers.get(s["id"])
         folder = session.project_path(s)
+        project = names.get(folder) if names and folder else None
         return {"id": s["id"], "title": s.get("title") or "", "updated": s["updated"], "asked": s["asked"],
-                "project": Path(folder).name if folder else "No project",
+                "project": project or (Path(folder).name if folder else "No project"),
                 "branch": (s.get("worktree") or {}).get("branch") or "",
                 "calls": s.get("turns", 0), "busy": bool(c and (c.busy or c.elsewhere)),
                 "question_count": sum(len(q["questions"]) for q in c.questions.snapshot()) if c else 0,
@@ -419,22 +475,27 @@ class Hub:
         c.emit({"type": "flags", "state": c.state()})       # the other tabs
 
     def search(self, q: str, limit: int = 40, *,
-               snapshot: session_search.Snapshot | None = None) -> list[dict[str, Any]]:
+               snapshot: session_search.Snapshot | None = None,
+               names: dict[str, str] | None = None) -> list[dict[str, Any]]:
         """Newest first, including archived sessions. Only show an excerpt for body-only matches."""
         needle = q.strip().lower()
         if not needle:
             return []
         found, lines = snapshot if snapshot is not None else self.search_index.lookup(needle, limit)
+        # Hidden projects are absent from the project list, but their conversations are still searchable.
+        aliases = (session.load_settings().get("web_projects") or {}).get("names") or {}
+        names = {**aliases, **(names or {})}
+        project_query = q.strip().casefold()
         hits = []
         for s in found:
             folder = session.project_path(s)
-            project = Path(folder).name if folder else "No project"
+            project = names.get(folder) or (Path(folder).name if folder else "No project")
             line = ""
-            if needle not in (s.get("title") or "").lower() and needle not in project.lower():
+            if needle not in (s.get("title") or "").lower() and not project_matches(project, folder, project_query):
                 line = lines.get(s["id"], "")
                 if not line:
                     continue
-            hits.append({**self.row(s), "line": line})
+            hits.append({**self.row(s, names), "line": line})
             if len(hits) >= limit:
                 break
         return hits
@@ -444,22 +505,39 @@ class Hub:
         path = str(self.folder(raw)) if listed else str(raw or "")
         if not path:
             raise ApiError(400, "Which folder?")
-        saved = session.load_settings().get("web_projects") or {}
-        added = [p for p in saved.get("added") or [] if p != path]
-        hidden = [p for p in saved.get("hidden") or [] if p != path]
-        session.save_setting("web_projects", {"added": added + [path] if listed else added,
-                                              "hidden": hidden if listed else hidden + [path]})
+        with session._settings_lock():
+            settings = session.read_settings()
+            saved = settings.setdefault("web_projects", {})
+            for key in ("added", "hidden"):
+                saved[key] = [p for p in saved.get(key) or [] if p != path]
+            saved["added" if listed else "hidden"].append(path)
+            session.write_settings(settings)
         return path
 
-    def found_projects(self, q: str, cwd: Path | None,
-                       found: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-        """The sidebar's projects whose folder name has *q* in it, for the search to offer them."""
-        needle = q.strip().lower()
+    def rename_project(self, raw: Any, name: Any) -> None:
+        """Only the sidebar settings change: a project's identity is still its folder."""
+        if not isinstance(raw, str) or not raw.strip() or not isinstance(name, str):
+            raise ApiError(400, "Provide a project path and name.")
+        path = str(self.folder(raw))
+        name = name.strip()
+        with session._settings_lock():
+            settings = session.read_settings()
+            names = settings.setdefault("web_projects", {}).setdefault("names", {})
+            if name:
+                names[path] = name
+            else:
+                names.pop(path, None)
+            session.write_settings(settings)
+
+    def search_results(self, q: str, cwd: Path | None, snapshot: session_search.Snapshot) -> dict[str, Any]:
+        needle = q.strip().casefold()
         if not needle:
-            return []
-        return [{"path": p["path"], "name": p["name"], "count": p["count"]}
-                for p in self.projects(cwd, limit=10**6, found=found, sessions=False)
-                if needle in p["name"].lower() and not p["missing"]][:10]
+            return {"hits": [], "projects": []}
+        projects = self.projects(cwd, limit=10**6, found=snapshot[0], sessions=False)
+        names = {p["path"]: p["name"] for p in projects}
+        matches = [{"path": p["path"], "name": p["name"], "count": p["count"]}
+                   for p in projects if not p["missing"] and project_matches(p["name"], p["path"], needle)]
+        return {"hits": self.search(q, snapshot=snapshot, names=names), "projects": matches[:10]}
 
     def sidebar(self, query: dict[str, str]) -> dict[str, Any]:
         """Page one list independently of the polled overview. Filter before slicing, even for older titles."""
@@ -467,15 +545,15 @@ class Hub:
         needle = query.get("q", "").strip().casefold()
         if kind == "projects":
             rows = self.projects(self.location(query), limit=10**6, sessions=False)
+            matches = [r for r in rows if project_matches(r["name"], r["path"], needle)] if needle else rows
         elif kind == "conversations" or (kind == "sessions" and query.get("path")):
             project = query["path"] if kind == "sessions" else None
             rows = self.listed_sessions(
                 lambda s: _interactive(s) and not s.get("archived") and session.project_path(s) == project)
             rows.sort(key=lambda s: not s.get("pinned"))
+            matches = [r for r in rows if needle in r["title"].casefold()] if needle else rows
         else:
             raise ApiError(400, "Choose a sidebar list.")
-        key = "name" if kind == "projects" else "title"
-        matches = [r for r in rows if needle in r[key].casefold()] if needle else rows
         offset = int(query["offset"]) if query.get("offset", "").isdecimal() else 0
         pages = int(query["pages"]) if query.get("pages", "").isdecimal() else 1
         page = matches[offset:offset + max(pages, 1) * MAX_LISTED]
@@ -486,7 +564,7 @@ class Hub:
     def overview(self, cwd: Path | None, limit: int = MAX_LISTED, every: Any = ()) -> dict[str, Any]:
         found = self.listed_sessions(_interactive)
         projects = self.projects(cwd, limit=10**6, every=every, found=found)
-        listed = {p["path"] for p in projects}           # a project taken off the sidebar takes its pins with it
+        names = {p["path"]: p["name"] for p in projects}
         loose = [s for s in found if s.get("interactive") and session.project_path(s) is None]
         archived = sum(bool(s.get("archived")) for s in loose)
         loose = sorted((s for s in loose if not s.get("archived")), key=lambda s: not s.get("pinned"))
@@ -494,8 +572,9 @@ class Hub:
                       "sessions": [self.row(s) for s in (loose if None in every else loose[:MAX_LISTED])],
                       "count": len(loose), "archived": archived}
         # every pinned conversation, from any project or none, also above both lists: newest first, as found is
-        pinned = [self.row(s) for s in found if s.get("interactive") and s.get("pinned") and not s.get("archived")
-                  and (session.project_path(s) is None or session.project_path(s) in listed)]
+        pinned = [self.row(s, names) for s in found
+                  if s.get("interactive") and s.get("pinned") and not s.get("archived")
+                  and (session.project_path(s) is None or session.project_path(s) in names)]
         total, projects = len(projects), projects[:max(limit, 1)]
         rows = next((p["sessions"] for p in projects if p["path"] == str(cwd)), []) if cwd else no_project["sessions"]
         settings = session.load_settings()
@@ -515,6 +594,8 @@ class Hub:
                 "connection_names": {cid: profile["name"] for cid, profile in settings.get("connections", {}).items()
                                      if isinstance(profile, dict) and isinstance(profile.get("name"), str)},
                 "projects": projects, "projects_total": total, "pinned": pinned,
+                "project_name": names.get(str(cwd)),
+                "sidebar_limits": sidebar_limits(settings.get("web_sidebar_limits")),
                 "trust": session.trust(cwd, project) if cwd else None, "project": project,
                 "efforts": session.model_efforts(fresh), "default_efforts": list(ui.EFFORTS),
                 "theme": settings.get("web_theme") or "dark",
@@ -1023,8 +1104,7 @@ class Handler(BaseHTTPRequestHandler):
                 return bool(readable) and not self.connection.recv(1, socket.MSG_PEEK)
 
             snapshot = hub.search_index.lookup(q.strip().lower(), cancelled=disconnected) if q.strip() else ([], {})
-            self.json({"hits": hub.search(q, snapshot=snapshot),
-                       "projects": hub.found_projects(q, hub.location(query), snapshot[0])})
+            self.json(hub.search_results(q, hub.location(query), snapshot))
         elif parts == ["api", "files"]:
             cwd, project = hub.file_search_location(query)
             self.json({"files": hub.files(cwd, query.get("q", ""), project) if cwd else []})
@@ -1076,7 +1156,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, data, kind, {"Cache-Control": "no-store"})
         elif (len(parts) == 4 and parts[:2] == ["api", "sessions"]
               and parts[3] in ("file-info", "file-preview", "download")):
-            path = linked_file(hub.controller(parts[2]), query.get("path", ""))
+            path = linked_file(hub.controller(parts[2]), query.get("path", ""),
+                               purpose="menu" if parts[3] == "file-info" else "access")
             if parts[3] == "file-info":
                 self.json(linked_file_info(path))
             elif parts[3] == "file-preview":
@@ -1153,6 +1234,7 @@ class Handler(BaseHTTPRequestHandler):
         with c.lock:
             missed = c.replay_after(after) if after is not None else None
             c.listeners.append(inbox.put)
+            c.questions.watch(inbox.put)
             hello_seq = c.seq
         try:
             pending: list[dict[str, Any]] = [
@@ -1179,7 +1261,7 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     try:
                         event = inbox.get(timeout=PING_S)
-                        if event["seq"] <= hello_seq:  # already included in the replacement snapshot
+                        if "seq" in event and event["seq"] <= hello_seq:  # already included in the replacement snapshot
                             continue
                     except queue.Empty:
                         event = None
@@ -1194,6 +1276,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
         finally:
             with c.lock:
+                c.questions.unwatch(inbox.put)
                 if inbox.put in c.listeners:
                     c.listeners.remove(inbox.put)
 
@@ -1267,6 +1350,9 @@ class Handler(BaseHTTPRequestHandler):
             return {"ok": True}
         if parts == ["api", "sessions"]:
             return {"id": hub.create(hub.location(data), data.get("worktree")).dir.name}
+        if parts == ["api", "projects", "rename"]:
+            hub.rename_project(data.get("path"), data.get("name"))
+            return {"ok": True}
         if parts == ["api", "projects"]:
             return {"path": hub.list_project(data.get("path"), not data.get("remove"))}
         if parts == ["api", "additional-directories"]:
@@ -1281,6 +1367,9 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 raise ApiError(400, str(exc)) from None
             return {"directories": [str(p) for p in directories]}
+        if parts == ["api", "settings", "open"]:
+            open_settings_file()
+            return {"ok": True}
         if parts == ["api", "settings"]:
             key, value = str(data.get("key")), data.get("value")
             if (key not in SETTINGS or value not in SETTINGS[key]
@@ -1332,11 +1421,20 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 4 and parts[:2] == ["api", "sessions"]:
             c, action = hub.controller(parts[2]), parts[3]
             if action == "file-action":
-                path = linked_file(c, data.get("path", ""))
                 action = str(data.get("action", ""))
+                if action == "reveal":
+                    path = linked_file(c, data.get("path", ""), purpose="reveal")
+                    run_file_command(path, "reveal")
+                    return {"ok": True}
+                path = linked_file(c, data.get("path", ""))
                 url = hub.html_previews.url(path) if action == "browser" and path.suffix.lower() in HTML_FILES else ""
                 linked_file_action(path, action, browser_url=url, editor=str(data.get("editor", "code")))
                 return {"ok": True}
+            if action == "resume":
+                turn = data.get("turn")
+                if type(turn) is not int:
+                    raise ApiError(400, "Choose a failed request to retry.")
+                return {"result": c.send(Resume(turn))}
             if action == "message":
                 images = []
                 for img in (data.get("images") or [])[:IMAGES_MAX]:
@@ -1398,6 +1496,12 @@ class Handler(BaseHTTPRequestHandler):
                 return {"ok": True}
             if action == "interrupt":
                 c.interrupt()
+                return {"ok": True}
+            if action == "question-draft":
+                check, ids = data.get("check"), data.get("ids")
+                if not isinstance(check, str) or not isinstance(ids, list) or not all(isinstance(k, str) for k in ids):
+                    raise ControlError("Invalid question draft report.")
+                c.questions.report_drafts(check, ids)
                 return {"ok": True}
             if action == "answer":
                 if "answers" not in data:
