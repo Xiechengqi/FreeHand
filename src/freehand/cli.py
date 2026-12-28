@@ -1224,7 +1224,8 @@ def cmd_gc(args: argparse.Namespace) -> int:
                 continue
             if mtime < cutoff and any(out_dir.iterdir()):
                 remove(out_dir, f"sessions/{entry.name}/log/outputs")
-    # 4. Stale snapshot repos (workdir gone) + git gc --auto on active ones
+    # 4. Reconcile snapshot pins after the trash has been processed.
+    from freehand import snapshot_gc
     snaps = home / "snapshots"
     if snaps.is_dir() and not osutil.is_link(snaps):
         for repo in sorted(snaps.iterdir()):
@@ -1237,9 +1238,8 @@ def cmd_gc(args: argparse.Namespace) -> int:
                 if not target.exists() and repo.stat().st_mtime < cutoff:
                     remove(repo, f"snapshots/{repo.name} (missing workdir)")
                     continue
-            if not dry and shutil.which("git") and (repo / "HEAD").exists():
-                subprocess.run(["git", f"--git-dir={repo}", "gc", "--auto", "--quiet"],
-                               capture_output=True, timeout=60)
+            if shutil.which("git") and (repo / "HEAD").exists():
+                actions.extend(snapshot_gc.maintain(repo, dry=dry, remove=remove))
     # 5. Rotated web.log.*
     for old_log in sorted(home.glob("web.log.*")):
         remove(old_log, old_log.name)

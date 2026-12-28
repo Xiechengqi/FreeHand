@@ -1586,7 +1586,7 @@ async function fileMenu(anchor, sid, path, extra = []) {
 }
 
 function fileClick(event) {
-  const target = event.target.closest("[data-file], img.md-img[data-path]");
+  const target = event.target.closest("[data-file], img.md-img[role=button]");
   if (!target) return;
   event.preventDefault();
   if (!view.session) { toast("Open a session to use this file."); return; }
@@ -1869,15 +1869,24 @@ function showPictures(pictures, at) {
 }
 
 function bindReplyImages(node) {
-  for (const img of node.querySelectorAll("img.md-img:not([src])")) {
+  for (const img of node.querySelectorAll("img.md-img")) {
     if (!view.session) { img.replaceWith(img.alt || img.dataset.path); continue; }
+    // A streamed link can finish around an already loaded picture. Only standalone pictures own a preview action.
+    if (img.closest("a, button")) {
+      for (const attr of ["title", "tabindex", "role", "aria-label"]) img.removeAttribute(attr);
+    } else if (!img.hasAttribute("role")) {
+      img.title = img.dataset.path;
+      img.tabIndex = 0;
+      img.setAttribute("role", "button");
+      img.setAttribute("aria-label", `Preview ${img.alt || baseName(img.dataset.path)}`);
+    }
+    if (img.hasAttribute("src")) continue;
     img.loading = "lazy";
-    img.title = img.dataset.path;
-    img.tabIndex = 0;
-    img.setAttribute("role", "button");
-    img.setAttribute("aria-label", `Preview ${img.alt || baseName(img.dataset.path)}`);
     img.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); img.click(); }
+      if (img.getAttribute("role") === "button" && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        img.click();
+      }
     });
     img.addEventListener("error", () => {
       const fallback = el("code", "md-img-error", img.dataset.path);
@@ -1885,7 +1894,8 @@ function bindReplyImages(node) {
       fallback.dataset.alt = img.alt;
       img.replaceWith(fallback);
     }, { once: true });
-    img.src = authURL(`/api/sessions/${view.session}/file?path=${encodeURIComponent(img.dataset.path)}`);
+    const reply = Number.isSafeInteger(node.replyTurn) ? `&reply=${node.replyTurn}` : "";
+    img.src = authURL(`/api/sessions/${view.session}/file?path=${encodeURIComponent(img.dataset.path)}${reply}`);
   }
 }
 
@@ -1902,7 +1912,11 @@ function fillSay(node, text) {
   node.prepend(button);
   return node;
 }
-const sayNode = (text, cls = "say") => fillSay(el("div", cls), text);
+function sayNode(text, cls = "say", turn) {
+  const node = el("div", cls);
+  node.replyTurn = turn;
+  return fillSay(node, text);
+}
 
 function clockTime(ms) {
   const d = new Date(ms);
@@ -2089,6 +2103,7 @@ function showEvent(ev) {
       }
       break;
     case "model_call":
+      view.replyTurn = ev.turn;
       view.callNodes = new Set();
       clearRetry();
       // the message is on disk by now (the request is being made), so the sidebar can list and order it
@@ -2100,6 +2115,7 @@ function showEvent(ev) {
       if (!view.text) {
         endGroup();
         const node = add(el("div", "say"));
+        node.replyTurn = view.replyTurn;
         view.text = paced(node, (raw) => renderMarkdown(node, raw), () => fillSay(node, node.dataset.raw));
         view.callNodes?.add(node);
         if (!view.replaying && !ev.buffered) freshly(node);
@@ -2110,7 +2126,7 @@ function showEvent(ev) {
     case "assistant":
       closeBlocks();
       endGroup();
-      add(sayNode(ev.text, ev.cut ? "say cut" : "say"));
+      add(sayNode(ev.text, ev.cut ? "say cut" : "say", ev.turn));
       break;
     case "reasoning":
     case "thought":
@@ -4587,6 +4603,9 @@ function putInInput(text) {
 // *going*: the project being opened (openFolder). The draft before is kept where it was written, and from here the
 // page is on the project: the welcome names it, and its draft is the one brought.
 function clearSession(loading = false, going = null) {
+  // The visible session can already belong to a different project than the sidebar. New follows the session.
+  const target = view.sessionProject;
+  if (!going && target && target.path !== view.cwd) return openFolder(target.path, target.loading);
   window.freehandSuggestions?.leave();
   if (!loading) keepDraft();
   if (going) view.going = going;
@@ -4649,6 +4668,7 @@ function drawOpening(data, opened = false) {
   drawHistory(data.history, atWork(data.state), data.older, data.previews);
   setState(data.state);
   if (data.returned?.length) restoreFollowups(data.returned, opened);
+  view.replyTurn = data.said_turn;
   if (data.said) show({ type: "text", delta: data.said, buffered: true });
 }
 
@@ -4703,6 +4723,9 @@ async function openSession(id, carry = false, onOpen) {
       bringDraft();
     }
   }
+  // Retire the previous project's lookup only after saving its draft under the original key.
+  view.going = null;
+  view.opening = null;
   markSeen(id);
   keep("freehand.lastSession", id);
   if (location.hash !== `#${id}`) history.pushState(null, "", `#${id}`);    // Back goes to the one before
@@ -4717,7 +4740,9 @@ async function openSession(id, carry = false, onOpen) {
   // A slow project list must not delay the first live reply. Refreshes meanwhile need the new folder too.
   if (project !== view.cwd) {
     const target = view.sessionProject = { path: project };
-    loadOverview(project, () => view.sessionProject === target).catch(() => {}).finally(() => {
+    // A new conversation in this project can take over the lookup before it finishes.
+    target.loading = loadOverview(project, () => view.sessionProject === target || view.opening === target.loading);
+    target.loading.catch(() => {}).finally(() => {
       if (view.sessionProject === target) view.sessionProject = null;
     });
   }
@@ -7634,19 +7659,18 @@ $("title").addEventListener("click", () => {
 // the middle of a word being composed with an input method, which then entered it a second time.
 // A message sent meanwhile waits for the project and goes there (ensureSession), and the conversation it opens is
 // left open.
-let folderLoad = 0;
-const openFolder = guard(async (folder) => {
-  const load = ++folderLoad;
-  clearSession(false, { cwd: folder });
+const openFolder = guard(async (folder, pending) => {
+  const going = { cwd: folder };
+  clearSession(false, going);
   const key = draftKey(), brought = input.value;
-  const loading = view.opening = loadOverview(folder);
+  const loading = view.opening = pending || loadOverview(folder, () => view.going === going);
   let failed = null;
   try { await loading; } catch (error) { failed = error; }
-  if (view.opening === loading) view.opening = null;
-  if (load !== folderLoad) {                          // another project was chosen since
+  if (view.going !== going) {                          // another project or session was chosen since
     if (failed) throw failed;
     return;
   }
+  view.opening = null;
   view.going = null;
   if (!failed && desktop && desktop.rememberFolder) desktop.rememberFolder(view.cwd);   // where the app starts next
   // a message sent meanwhile is the page, unless the project did not open: the page is back where it was
