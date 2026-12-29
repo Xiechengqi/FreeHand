@@ -80,6 +80,17 @@ def client(tmp_path):
     c.close()
 
 
+def test_desktop_quit_checks_terminals_again_at_shutdown(client, monkeypatch):
+    stopped = []
+    client.hub.on_shutdown = lambda: stopped.append(True)
+    monkeypatch.setattr(client.hub.workbench, "terminals_running", lambda: True)
+    assert client.request("/api/shutdown", {"only_if_idle": True})[0] == 409
+    assert not stopped
+    # A confirmed restart still intentionally closes integrated terminals.
+    assert client.request("/api/shutdown", {})[0] == 200
+    assert stopped == [True]
+
+
 @pytest.fixture()
 def project(tmp_path):
     """A folder of its own to work in, so what a turn changes is only what the test made it change."""
@@ -834,6 +845,16 @@ def test_the_page_comes_in_the_chosen_theme_before_any_script_runs(client):
     assert b'<html lang="en" data-theme="dark">' in client.raw("/")[1]
     session.save_setting("web_theme", "system")
     assert b"data-theme" not in client.raw("/")[1]
+
+
+def test_language_packs_are_served_from_compressed_startup_snapshots(client, monkeypatch):
+    expected = (server.WEB / "locale-fr.js").read_bytes()
+    assert "/locale-fr.js" not in server.STATIC
+    assert len(server.LANGUAGE_PACKS["/locale-fr.js"]) < len(expected)
+    # A desktop update can replace the installation while the old service finishes a turn.
+    monkeypatch.setattr(server, "WEB", client.hub.cwd)
+    headers, body = client.raw("/locale-fr.js")
+    assert body == expected and headers["Content-Type"] == "text/javascript; charset=utf-8"
 
 
 def test_every_file_of_the_page_is_served_and_the_page_names_them(client):
@@ -1837,6 +1858,32 @@ def test_queued_turns_use_the_model_and_effort_chosen_mid_turn(project, monkeypa
         assert [e["type"] for e in c.buffer if e["type"] in ("user", "idle")] == ["user", "user", "user", "idle"]
         state = [e["state"] for e in c.buffer if e["type"] == "queue_changed"][-1]
         assert state["busy"] and not state["pending"] and state["reasoning_effort"] == "high"
+    finally:
+        srv.close()
+
+
+def test_stop_while_file_changes_are_compared_returns_the_queued_message(project, monkeypatch):
+    srv = FakeResponses([[call("bash", 1, command="echo hi")], [say("Done.")], [say("Next.")]])
+    try:
+        session.save_setting("api_base", srv.url)
+        session.set_trust(project.hub.cwd, True)
+        c = project.hub.create(project.hub.cwd)
+        png = b"\x89PNG\r\n\x1a\nqueued"
+        events = []
+        c.listeners.append(events.append)
+
+        def comparing(commit):
+            c.send("next", [("shot.png", png)], mode="queue")
+            c.interrupt()
+
+        monkeypatch.setattr(c, "report_changes", comparing)
+        c.send("start")
+        c.worker.join(10)
+        assert not c.busy and len(srv.requests) == 2
+        assert not [e for e in events if e["type"] == "user" and e.get("text") == "next"]   # never shown as sent
+        [returned] = [e for e in events if e["type"] == "returned"]
+        assert returned["texts"] == ["next"]
+        assert [base64.b64decode(im["data"]) for im in returned["images"]] == [png]
     finally:
         srv.close()
 

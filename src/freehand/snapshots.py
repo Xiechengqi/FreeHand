@@ -304,16 +304,16 @@ class _Store:
             raise SnapshotError((out.stderr or out.stdout).strip()[:500])
         return out.stdout
 
-    def _stage(self, *, warm: bool = False) -> list[str]:
+    def _stage(self, *, warm: bool = False, paths: list[str] | None = None) -> list[str]:
         """Stage only changes. Never let Git reopen a growing download after the size check."""
         try:
             if shutil.disk_usage(self.git_dir).free < MIN_FREE_BYTES + 2 * MAX_TURN_BYTES:
                 raise SnapshotLimit("Not enough disk space for a file snapshot.")
-            return self._stage_changes(warm)
+            return self._stage_changes(warm, paths)
         except OSError as exc:
             raise SnapshotError(f"Cannot prepare the file snapshot: {exc}") from None
 
-    def _stage_changes(self, warm: bool) -> list[str]:
+    def _stage_changes(self, warm: bool, paths: list[str] | None) -> list[str]:
         if not (self.git_dir / "HEAD").exists():
             self._git("init", "-q")
             (self.git_dir / "info").mkdir(exist_ok=True)
@@ -334,8 +334,13 @@ class _Store:
         upgrade = not reuse and not policy.exists() and index.is_file()
         remove: set[str] = set()
         try:
-            pending = self._git("ls-files", "--modified", "--others", "--exclude-standard", "-z",
-                                *self._scope, warm=reuse or warm)
+            scan = ["ls-files", "--modified", "--others", "--exclude-standard", "-z"]
+            if paths and not (reuse or upgrade):
+                # A restore reads only these paths. Leave unrelated pending edits for the next full checkpoint.
+                batches = self._batches([*scan, *(self._scope or ["--"])], [f":(literal){p}" for p in paths])
+                pending = "".join(self._git(*args) for args in batches)
+            else:
+                pending = self._git(*scan, *self._scope, warm=reuse or warm)
             if self._private:
                 # Older indexes and borrowed project trees can already contain these paths.
                 tracked = self._git("ls-files", "--cached", "-z", "--", f":(literal){self._private.as_posix()}",
@@ -351,7 +356,7 @@ class _Store:
                 raise
             cached.unlink(missing_ok=True)
             self._check_expired()
-            return self._stage_changes(warm)
+            return self._stage_changes(warm, paths)
 
         changes = dict.fromkeys(pending.split("\0")[:-1])
         # Neither borrowed trees nor legacy indexes have passed our size and partial-download checks.
@@ -546,9 +551,9 @@ class Snapshots(_Store):
                 tmp.unlink()
             raise
 
-    def _commit(self, message: str, list_left_out: bool = False) -> str:
+    def _commit(self, message: str, list_left_out: bool = False, *, paths: list[str] | None = None) -> str:
         with self._locked():
-            skipped = self._stage()
+            skipped = self._stage(paths=paths) if paths else self._stage()
             if list_left_out or skipped:
                 omitted = self._ignored() if list_left_out else []
                 message += f"\n\n{LEFT_OUT}{json.dumps(omitted + skipped)}"
@@ -670,10 +675,15 @@ class Snapshots(_Store):
         change), "conflict" (someone changed the same lines; *result* is then the file before the first turn),
         "blocked" (files that an overwrite could not give back sit where the file is to return).
         *result*: (mode, object) from commit *source*, merged bytes, or None (no file). Also returns the commit of
-        the files now. None for older checkpoints without an end boundary."""
+        the affected paths now. None for older checkpoints without an end boundary."""
         if not entries or not all(e.get("end") for e in entries):
             return None  # Older snapshots have no end boundary; their original semantics are retained.
         first, last = entries[0], entries[-1]
+        # Text turns deliberately reuse their start checkpoint. A read-only tool can also leave an empty diff.
+        owned = sorted({p for e in entries if e["commit"] != e["end"] for _, p in self._pairs(self._git(
+            "diff", "--name-status", "--no-renames", "-z", e["commit"], e["end"]))})
+        if not owned:
+            return last["end"], []
         # Checkpoints can overlap across processes. A whole-folder snapshot cannot establish authorship then.
         root = self.index.parent.parent
         for index in root.glob("*/snapshots.json"):
@@ -693,9 +703,7 @@ class Snapshots(_Store):
                     raise SnapshotError("Another session overlapped this turn in the same folder. Authorship is "
                                         "ambiguous; review the diff and restore individual changes in Git, or use "
                                         "separate worktrees for parallel work.")
-        now = self._commit("before safe restore")
-        owned = sorted({p for e in entries for _, p in self._pairs(self._git(
-            "diff", "--name-status", "--no-renames", "-z", e["commit"], e["end"]))})
+        now = self._commit("before safe restore", paths=owned)
         trees = {c: self._tree(c, owned) for c in {now, *(e[k] for e in entries for k in ("commit", "end"))}}
         out = []
         for path in owned:
@@ -921,7 +929,8 @@ class Snapshots(_Store):
             if require_end and planned is None:
                 raise SnapshotError("These checkpoints have no recorded turn end. Use Git to restore reviewed files.")
             changes = self._restore(commit) if planned is None else self._apply(*planned, force=force)
-            self._save(entries[:at])
+            if changes or not require_end:
+                self._save(entries[:at])
         return changes
 
     def _apply(self, now: str, steps: list[tuple[str, str, Any, str]], force: bool = False) -> list[tuple[str, str]]:
