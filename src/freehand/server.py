@@ -145,7 +145,7 @@ def linked_file(c: Controller, raw: str, *, purpose: Literal["access", "menu", "
     workdir = Path(c.agent.cfg.get("workdir") or c.cwd).expanduser().resolve()
     roots = {workdir, c.dir.resolve(), Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}
     try:
-        path = Path(raw).expanduser()
+        path = session.local_path(raw)
         # Keep only explicitly named locations: an absolute path or a path under the current user's home.
         own_home = raw.startswith(("~/", "~" + os.sep))
         location = path if path.is_absolute() and (own_home or not raw.startswith("~")) else None
@@ -160,7 +160,9 @@ def linked_file(c: Controller, raw: str, *, purpose: Literal["access", "menu", "
         if not path.is_file():
             raise ApiError(404, "This file no longer exists, or is not a regular file.")
         return path
-    except (OSError, ValueError, RuntimeError):
+    except ValueError:
+        raise ApiError(400, "That is not a local file path.") from None
+    except (OSError, RuntimeError):
         raise ApiError(404, "This file could not be found or read.") from None
 
 
@@ -231,7 +233,7 @@ def linked_file_action(path: Path, action: str, *, browser_url: str = "", editor
         raise ApiError(415, "Preview is available for PDFs and images on macOS.")
     if action == "browser" and (not info["can_browse"] or not browser_url):
         raise ApiError(415, "Open in browser is available for HTML pages.")
-    if action == "editor" and (not info["can_edit"] or editor not in ("code", "cursor", "windsurf", "zed")):
+    if action == "editor" and not info["can_edit"]:
         raise ApiError(415, "Choose a supported editor and a text or code file.")
     run_file_command(path, action, browser_url=browser_url, editor=editor)
 
@@ -239,12 +241,17 @@ def linked_file_action(path: Path, action: str, *, browser_url: str = "", editor
 def run_file_command(path: Path, action: str, *, browser_url: str = "", editor: str = "code") -> None:
     target = browser_url if action == "browser" else str(path)
     if action == "editor":
-        apps = {"code": "Visual Studio Code", "cursor": "Cursor", "windsurf": "Windsurf", "zed": "Zed"}
+        # Use a configured program, never the request field itself, as the executable.
+        editors = {"code": ("code", "Visual Studio Code"), "cursor": ("cursor", "Cursor"),
+                   "windsurf": ("windsurf", "Windsurf"), "zed": ("zed", "Zed")}
+        if editor not in editors:
+            raise ApiError(415, "Choose a supported editor and a text or code file.")
+        program, app = editors[editor]
         # GUI installations on macOS need not install the optional shell command.
-        args = ["/usr/bin/open", "-a", apps[editor], str(path)] if sys.platform == "darwin" else [editor, str(path)]
+        args = ["/usr/bin/open", "-a", app, str(path)] if sys.platform == "darwin" else [program, str(path)]
         if sys.platform == "win32":
             try:
-                args = workbench.windows_editor_command(editor, path)
+                args = workbench.windows_editor_command(program, path)
             except workbench.WorkbenchError as exc:
                 raise ApiError(exc.status, str(exc)) from None
     elif sys.platform == "darwin":
@@ -320,7 +327,8 @@ class Hub:
         self.search_index = session_search.Index(lambda: self.listed_sessions(_interactive))
         self.lock = threading.Lock()
         self._signin_lock = threading.Lock()
-        self.signin: dict[str, Any] = {}             # the ChatGPT sign-in under way, if any: its address, how it ended
+        self.signin: dict[str, Any] = {}  # latest sign-in shown in Settings
+        self._chatgpt_signin: dict[str, Any] = {}
         self.build = ""                              # set by a background server (daemon.py), for its client
         self.active = time.time()                    # the last request: a background server ends once idle
         self.workbench = workbench.Workbench(self)
@@ -790,7 +798,14 @@ class Hub:
     def sign_in(self) -> dict[str, Any]:
         """Start the ChatGPT sign-in: the browser part happens at the address returned, and settings() says when
         it is done."""
-        state: dict[str, Any] = {"url": None, "error": None, "done": False}
+        with self._signin_lock:
+            # Closing Settings or switching to Copilot does not stop the ChatGPT callback listener.
+            pending = self._chatgpt_signin
+            if pending and not (pending["done"] or pending["error"]):
+                self.signin = pending
+                return dict(pending)
+            state: dict[str, Any] = {"url": None, "error": None, "done": False, "code": None, "service": "chatgpt"}
+            self._chatgpt_signin = self.signin = state
         ready = threading.Event()
 
         def opened(url: str) -> None:
@@ -805,10 +820,9 @@ class Hub:
                 state["error"] = str(exc) or exc.__class__.__name__
             ready.set()
 
-        self.signin = state
         threading.Thread(target=run, name="freehand-signin", daemon=True).start()
         ready.wait(20)
-        return {k: state.get(k) for k in ("url", "error", "done", "code", "service")}
+        return dict(state)
 
     def remove(self, sid: str) -> None:
         """Take a session out of the list. Its directory is moved to trash/ under Freehand's home, not deleted."""
@@ -898,7 +912,7 @@ class Hub:
             found.append((str(name), path.read_bytes()))
         return found
 
-    def create(self, cwd: Path | None, worktree: Any = None) -> Controller:
+    def create(self, cwd: Path | None, worktree: Any = None, picker: Any = None) -> Controller:
         """A new session in *cwd*, started as the terminal interface starts one: whether the folder's AGENTS.md and
         skills are loaded follows whether it is trusted, and a folder nobody has decided about is asked about first
         (code "needs_trust")."""
@@ -908,16 +922,35 @@ class Hub:
         if cwd is not None and session.trust(cwd) is None:
             raise ApiError(409, "Do you trust the files in this folder?", "needs_trust",
                            project=session.project_key(cwd))
+        config = None
+        if picker is not None:
+            if not isinstance(picker, dict) or not isinstance(picker.get("connection"), str):
+                raise ApiError(400, "Invalid connection selection.")
+            # Another window can change the default between the last overview and Send. Resolve the
+            # displayed profile in memory only, and use the exact config checked here for the session.
+            settings = session.read_settings()
+            cid = picker["connection"]
+            if cid != (settings.get("active_connection") or "current"):
+                settings = connections.materialize(settings)
+                connections.activate(settings, cid)
+            if picker.get("model") is not None:
+                models = connections.clean_models([picker["model"]])
+                if not models:
+                    raise ApiError(400, "Choose a model.")
+                settings["model"] = models[0]
+            config = session.new_config(cwd or self.cwd, interactive=True, settings=settings)
+            if ui.models_scope(config) != picker.get("models_scope"):
+                raise ApiError(409, "The connection changed. Check the model picker and try again.")
         if worktree and cwd is not None:              # a branch and folder of its own, then the session in it
             if not isinstance(worktree, dict):
                 raise ApiError(400, "Invalid worktree.")
             from freehand import gitflow
             base = str(worktree.get("base") or "")
             target = gitflow.new_worktree(cwd, worktree.get("branch"), base)
-            d = session.create(target, interactive=True, worktree={"project": cwd, "branch": worktree["branch"],
-                                                                   "base": base}, web=True)
+            checkout = {"project": cwd, "branch": worktree["branch"], "base": base}
+            d = session.create(target, interactive=True, worktree=checkout, web=True, config=config)
         else:
-            d = session.create(cwd, interactive=True, web=True)
+            d = session.create(cwd, interactive=True, web=True, config=config)
         if str(cwd) in ((session.load_settings().get("web_projects") or {}).get("hidden") or []):
             self.list_project(cwd, True)              # worked in again: it is a project of the sidebar again
         with self.lock:
@@ -1369,7 +1402,7 @@ class Handler(BaseHTTPRequestHandler):
                 snapshots.warm_async(hub.folder(data["cwd"]))
             return {"ok": True}
         if parts == ["api", "sessions"]:
-            return {"id": hub.create(hub.location(data), data.get("worktree")).dir.name}
+            return {"id": hub.create(hub.location(data), data.get("worktree"), data.get("picker")).dir.name}
         if parts == ["api", "projects", "rename"]:
             hub.rename_project(data.get("path"), data.get("name"))
             return {"ok": True}

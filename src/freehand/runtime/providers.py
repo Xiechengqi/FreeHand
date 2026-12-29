@@ -51,6 +51,13 @@ COPILOT = "copilot"
 RESPONSES, ANTHROPIC, CHAT = "openai-responses", "anthropic", "openai-chat"
 
 
+def context_exhausted(resp: dict[str, Any]) -> bool:
+    """A full input window cannot be fixed by continuing an answer as for max_tokens."""
+    reason = (resp.get("incomplete_details") or {}).get("reason")
+    return resp.get("status") == "incomplete" and reason in (
+        "model_context_window_exceeded", "context_window_exceeded", "context_length_exceeded")
+
+
 class StreamFailure(Exception):
     """The stream reported a failure (`response.failed` or an `error` event) after the HTTP 200."""
 
@@ -776,6 +783,10 @@ def _chat_sends_reasoning(setting: Any, host: str, slug: str, items: list[dict[s
     return interleaved or "openrouter.ai" in host, fill_empty
 
 
+def _domain_matches(host: str, domain: str) -> bool:
+    return host == domain or host.endswith("." + domain)
+
+
 def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
     """Use the provider's field names without changing effort levels. `request_extra` overrides these fields."""
     if not effort:
@@ -787,7 +798,8 @@ def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
     if host.endswith(".mistral.ai") and slug.startswith("deepseek-v4"):
         # Hosted DeepSeek takes Mistral's effort field, not the native DeepSeek thinking toggle.
         return {"reasoning_effort": "none" if off else eff}
-    if host.endswith("deepseek.com") or slug.startswith(("deepseek-reasoner", "deepseek-v3.2", "deepseek-v4")):
+    if _domain_matches(host, "deepseek.com") or slug.startswith(("deepseek-reasoner", "deepseek-v3.2",
+                                                                 "deepseek-v4")):
         if off:
             return {"thinking": {"type": "disabled"}}
         out: dict[str, Any] = {"thinking": {"type": "enabled"}}
@@ -831,14 +843,14 @@ def _chat_effort(effort: Any, host: str, slug: str) -> dict[str, Any]:
         if slug.startswith(("mistral-medium-26", "mistral-medium-3")):
             return {"reasoning_effort": "none" if off else eff}
         return {}
-    if host.endswith("groq.com") and slug.startswith(("gpt-oss", "qwen3")):
+    if _domain_matches(host, "groq.com") and slug.startswith(("gpt-oss", "qwen3")):
         if off:
             return {"reasoning_effort": "none"} if slug.startswith("qwen3") else {}
         return {"reasoning_effort": eff}
-    if ("generativelanguage.googleapis.com" in host or slug.startswith(("gemini-2.5", "gemini-3", "gemini-4",
-                                                                         "o1", "o3", "o4", "gpt-5", "gpt-6",
-                                                                         "grok-3-mini", "grok-4", "qwen3", "qwen4"))):
-        if off and "generativelanguage.googleapis.com" in host:
+    google = _domain_matches(host, "generativelanguage.googleapis.com")
+    if google or slug.startswith(("gemini-2.5", "gemini-3", "gemini-4", "o1", "o3", "o4", "gpt-5", "gpt-6",
+                                  "grok-3-mini", "grok-4", "qwen3", "qwen4")):
+        if off and google:
             return {}
         return {"reasoning_effort": eff}
     return {}
@@ -1252,8 +1264,15 @@ class Chat:
             "output_tokens_details": {"reasoning_tokens": int(
                 (u.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)},
         }
-        if isinstance(u.get("cost"), (int, float)):
-            out["cost_usd"] = float(u["cost"])
+        cost = u.get("cost")
+        if isinstance(cost, (int, float)):
+            out["cost_usd"] = float(cost)
+        if u.get("is_byok") is True:
+            breakdown = u.get("cost_details")
+            upstream = breakdown.get("upstream_inference_cost") if isinstance(breakdown, dict) else None
+            # The router fee alone is not the total on a bring-your-own-key call.
+            out["byok_cost_usd"] = out.get("cost_usd", 0.0) + upstream if (
+                type(upstream) in (int, float) and 0 <= upstream < float("inf")) else None
         return out
 
     def read_stream(self, lines: Any, agent: Any) -> dict[str, Any]:
@@ -1485,7 +1504,7 @@ class Anthropic:
                   if keep_reasoning or b.get("type") not in ("thinking", "redacted_thinking")]
         text = "".join(b.get("text", "") for b in blocks if b.get("type") == "text")
         calls = []
-        cut = resp.get("stop_reason") in ("max_tokens", "refusal")
+        cut = resp.get("stop_reason") in ("max_tokens", "refusal", "model_context_window_exceeded")
         for b in blocks:
             if b.get("type") == "tool_use":
                 calls.append({"call_id": b.get("id"), "name": b.get("name"), "arguments": json.dumps(b.get("input")),
