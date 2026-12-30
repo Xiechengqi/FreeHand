@@ -313,6 +313,27 @@ def test_gateway_model_options_apply_even_when_route_uses_another_protocol(clien
     assert cfg["max_output_tokens"] == 500
 
 
+def test_gateway_model_providers_follow_the_connection_and_live_switches(client):
+    gw = {"api_base": "https://gateway.example/v1", "model_providers": {"custom": "openai-chat"}}
+    cid = add(client, config={"model": "custom", "gateway": gw}, default=True)
+    assert connections.picker_config(cid, client.hub.cwd)["provider"] == "openai-chat"
+    c = client.hub.controller(wb.create(client))
+    assert c.agent.provider.name == "openai-chat"
+    c.configure("model", "other")
+    assert c.agent.provider.name == "openai-responses"
+    c.configure("model", "custom")
+    assert c.agent.provider.name == "openai-chat"
+    assert session.gateway_route("custom", {"api_base": gw["api_base"]})["provider"] == "openai-responses"
+
+
+@pytest.mark.parametrize("rules", [[], {"": "openai-chat"}, {"a*b": "anthropic"}, {"x": "copilot"}, {"x": {}}])
+def test_gateway_rejects_invalid_model_providers(client, rules):
+    gw = {"api_base": "https://gateway.example/v1", "model_providers": rules}
+    assert post(client, name="Bad", config={"gateway": gw})[0] == 400
+    with pytest.raises(session.SettingsError, match="model_providers"):
+        session.gateway_route("x", gw)
+
+
 def test_send_reasoning_setting_reaches_new_sessions(client):
     session.save_setting("send_reasoning", True)
     assert session.new_config(client.hub.cwd, interactive=True)["send_reasoning"] is True

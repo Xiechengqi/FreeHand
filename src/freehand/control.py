@@ -345,7 +345,7 @@ class Controller:
         self.elsewhere = self.locked_elsewhere()
         self.elsewhere_since: float | None = None
         self.journal_size = self._journal_size()          # how much of the journal this process has accounted for
-        self.closed = False
+        self._closed = threading.Event()
         self.mcp_names: list[str] | None = None
         self.mcp_refresh: str | None = None
         self.suggestions = Suggestions(self.dir / ".state" / "suggestion.json", self.publish_suggestion)
@@ -585,12 +585,28 @@ class Controller:
         """What this process wrote to the journal is not another's work."""
         self.journal_size = self._journal_size()
 
+    @property
+    def closed(self) -> bool:
+        return self._closed.is_set()
+
+    @closed.setter
+    def closed(self, value: bool) -> None:
+        if value:
+            self._closed.set()  # wake the watcher now, even when many histories are opened in one polling interval
+        else:
+            self._closed.clear()
+
+    def can_evict(self) -> bool:
+        """Under the controller lock: don't lose state that cannot be rebuilt from disk."""
+        return not (self.busy or self.elsewhere or self.listeners or self.pending_returns or self._file_reverts
+                    or self.questions.pending or (self._last_snap and not self._last_snap.is_set())
+                    or self.suggestions.saved.get("status") == "pending")
+
     def watch(self) -> None:
         """Follow another process's turn: when the journal grows while nothing runs here, the page gets the session
         again as it now is ("external"), with whether that turn still runs; once it ends, this agent takes up its
         transcript, so the next message here goes on from it."""
-        while not self.closed:
-            time.sleep(WATCH_EVERY_S)
+        while not self._closed.wait(WATCH_EVERY_S):
             if self.busy:
                 continue
             size = self._journal_size()
@@ -1413,16 +1429,12 @@ class Controller:
         """An image the model shows in a reply (`![...](path)`): read for the page, but only an image (by its bytes),
         and only from the working directory, its Git worktrees, the session or the temp directories, so a reply
         cannot put an unrelated file of the machine on the page."""
-        from freehand import workbench
         from freehand.runtime.agent import image_mime
-        from freehand.server import ApiError
-        workdir = Path(self.agent.cfg.get("workdir") or self.cwd).expanduser().resolve()
-        path = Path(raw.removeprefix("file://")).expanduser()
-        path = (path if path.is_absolute() else workdir / path).resolve()
-        roots = {workdir.resolve(), self.dir.resolve(), Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}
-        if (not path.is_file() or (not any(path == r or r in path.parents for r in roots)
-                                  and not workbench.in_related_worktree(workdir, path))):
-            raise ApiError(404, "No such image here.")
+        from freehand.server import ApiError, resolve_reply_file
+        try:
+            path = resolve_reply_file(self, Path(raw.removeprefix("file://")).expanduser())
+        except (ApiError, OSError, RuntimeError, ValueError):
+            raise ApiError(404, "No such image here.") from None
         if path.stat().st_size > self.IMAGE_FILE_MAX:
             raise ApiError(413, "The image is too large to show.")
         data = path.read_bytes()

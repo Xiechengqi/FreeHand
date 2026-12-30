@@ -271,8 +271,15 @@ def test_retry_settings_validate_and_apply_to_new_sessions_only(tmp_path):
         config = json.loads((new / "config.json").read_text())
         assert {k: config[k] for k in values} == values
         assert (existing / "config.json").read_bytes() == before
+        # retry_budget_s caps accumulated waits, so 0 and fractional seconds are valid (schema minimum 0),
+        # unlike bash_timeout_s; a hand-written config with these values already works at runtime.
+        for budget in (0, 0.5):
+            assert client.request("/api/workbench/advanced", {"values": {"retry_budget_s": budget}})[0] == 200
+            assert session.read_settings()["retry_budget_s"] == budget
+        assert client.request("/api/workbench/advanced", {"values": {"retry_budget_s": None}})[0] == 200
         for key, value in [("request_max_retries", -1), ("stream_max_retries", 101),
                            ("request_max_retries", True), ("stream_idle_timeout_ms", 0),
+                           ("retry_budget_s", -1), ("retry_budget_s", True),
                            ("unbounded_connection_retries", "false")]:
             assert client.request("/api/workbench/advanced", {"values": {key: value}})[0] == 400
         assert {k: session.read_settings().get(k) for k in values} == values

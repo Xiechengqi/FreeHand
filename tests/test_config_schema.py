@@ -22,6 +22,17 @@ def test_editor_schema_covers_user_and_connection_settings():
         assert definition == {"$ref": f"#/properties/{key}"}
 
 
+def test_gateway_model_providers_schema():
+    schema = json.loads((DOCS / "config.schema.json").read_text(encoding="utf-8"))
+    rules = schema["properties"]["gateway"]["properties"]["model_providers"]
+    assert set(rules["additionalProperties"]["enum"]) == {"openai-chat", "openai-responses", "anthropic"}
+    pattern = rules["propertyNames"]["pattern"]
+    for key in ("*", "team-*", "custom", "team/model-1"):
+        assert re.fullmatch(pattern, key)
+    for key in (" a", "a ", "a*b", "a**"):
+        assert not re.fullmatch(pattern, key)
+
+
 def test_documented_sidebar_settings_match_the_editor_and_server():
     schema = json.loads((DOCS / "config.schema.json").read_text(encoding="utf-8"))
     reference = (DOCS / "config.md").read_text(encoding="utf-8")

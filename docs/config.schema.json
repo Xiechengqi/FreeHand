@@ -160,7 +160,13 @@
         "api_base": { "$ref": "#/properties/api_base" },
         "api_key_env": { "$ref": "#/properties/api_key_env" },
         "anthropic_api_base": { "type": "string" },
-        "accounts": { "$ref": "#/definitions/stringMap" }
+        "accounts": { "$ref": "#/definitions/stringMap" },
+        "model_providers": {
+          "description": "API by exact model ID or longest matching prefix ending in *.",
+          "type": "object",
+          "propertyNames": { "minLength": 1, "maxLength": 1000, "pattern": "^(?!\\s)(?!.*\\s$)[^*]*\\*?$" },
+          "additionalProperties": { "enum": ["openai-responses", "openai-chat", "anthropic"] }
+        }
       }
     },
     "active_connection": { "description": "ID of the active saved connection.", "type": "string" },

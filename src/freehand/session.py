@@ -161,7 +161,7 @@ def read_settings() -> dict[str, Any]:
     that nothing goes on as if the settings were the defaults (and nothing writes over what is in the file)."""
     path = settings_path()
     try:
-        text = path.read_text(encoding="utf-8")
+        text = osutil.read_text(path)
     except FileNotFoundError:
         return {}
     except (OSError, UnicodeDecodeError) as exc:
@@ -219,19 +219,49 @@ def gateway() -> dict[str, Any] | None:
     return gw if isinstance(gw, dict) and gw.get("api_base") else None
 
 
+def validate_model_providers(rules: Any) -> None:
+    if not isinstance(rules, dict) or not all(
+        isinstance(pattern, str) and 0 < len(pattern) <= 1000 and pattern.strip() == pattern
+        and "*" not in pattern[:-1] and provider in (providers.RESPONSES, providers.CHAT, providers.ANTHROPIC)
+        for pattern, provider in rules.items()
+    ):
+        raise SettingsError("gateway.model_providers must map model IDs or prefixes ending in * to "
+                            "openai-responses, openai-chat or anthropic.")
+
+
+# A gateway can prefix a model with a deployment name. Match whole family names, including versions like Qwen3.
+_GATEWAY_CHAT_FAMILY = re.compile(
+    r"(?:^|[-._])(?:deepseek|kimi|moonshot|qwen|qwq|glm|chatglm|minimax|grok|gpt-oss|llama|gemma|phi|"
+    r"mistral|mixtral|codestral|devstral|ministral|pixtral)(?=$|[-._:]|[0-9])", re.I)
+
+
+def gateway_provider(model: str, gw: dict[str, Any]) -> str:
+    """Match the picker ID before account pinning. JSON key order must not decide between overlapping prefixes."""
+    rules = gw.get("model_providers", {})
+    validate_model_providers(rules)
+    if model in rules:
+        return rules[model]
+    prefixes = (key for key in rules if key.endswith("*") and model.startswith(key[:-1]))
+    match = max(prefixes, key=len, default=None)
+    if match is not None:
+        return rules[match]
+    # Keep the original Claude and Gemini routes. For other families ignore the namespace and pinned account.
+    if "claude-" in model.lower():
+        return providers.ANTHROPIC
+    slug = model.split("@", 1)[0].rsplit("/", 1)[-1]
+    if "gemini-" in model.lower() or _GATEWAY_CHAT_FAMILY.search(slug):
+        return providers.CHAT
+    return providers.RESPONSES
+
+
 def gateway_route(model: str, gw: dict[str, Any]) -> dict[str, Any]:
-    """Provider settings for *model* through the gateway: Claude models (a name containing "claude-") take the
-    Messages API at the base without /v1 (the SDK adds it), or at gw["anthropic_api_base"]; Gemini models (a name
-    containing "gemini-") Chat Completions at the base, since some gateways serve them only there; the rest the
-    Responses API. gw["accounts"] (prefix -> account) goes along: the runtime pins those models to that account."""
+    """Keep the gateway key and account pins across protocols. The Anthropic SDK adds /v1 itself."""
+    provider = gateway_provider(model, gw)
     base = str(gw["api_base"]).rstrip("/")
-    route = {"api_key_env": gw.get("api_key_env"), "auth": "api_key", "accounts": gw.get("accounts")}
-    if "claude-" in model:
-        return {"provider": providers.ANTHROPIC, **route,
-                "api_base": gw.get("anthropic_api_base") or (base[:-3] if base.endswith("/v1") else base)}
-    if "gemini-" in model:
-        return {"provider": providers.CHAT, "api_base": base, **route}
-    return {"provider": providers.RESPONSES, "api_base": base, **route}
+    if provider == providers.ANTHROPIC:
+        base = gw.get("anthropic_api_base") or base.removesuffix("/v1")
+    return {"provider": provider, "api_base": base, "api_key_env": gw.get("api_key_env"),
+            "auth": "api_key", "accounts": gw.get("accounts")}
 
 
 @contextlib.contextmanager
@@ -948,7 +978,9 @@ class _SidebarEntry:
                  None if self.header.get("title") else _stamp(d / "transcript.json"))
         if files != self.files:
             summary = _details(d, self.header.copy())
-            summary.pop("meta")       # the sidebar needs the turn count, not the full run metadata
+            # Activity needs progress from other windows, but not the full run metadata.
+            meta = summary.pop("meta")
+            summary["progress"] = {k: meta[k] for k in ("status", "model_calls", "bash_calls") if k in meta}
             self.summary, self.files = summary, files
         return self.summary
 

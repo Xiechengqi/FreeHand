@@ -85,6 +85,26 @@ def menu_item(page, label):
     page.eval(f"[...document.querySelectorAll('.pop button')].find(b => b.textContent === {json.dumps(label)}).click()")
 
 
+def test_markdown_preview_resolves_links_relative_to_the_document(preview):
+    page, sid, cwd = preview
+    docs = cwd / "docs"
+    docs.mkdir()
+    (docs / "README.md").write_text("[Open notes](./notes.md)")
+    (docs / "notes.md").write_text("# Docs notes\n\n[More](more.md)")
+    (docs / "more.md").write_text("[Root notes](../notes.md)")
+    page.eval(f"previewFile({json.dumps(sid)}, 'docs/README.md')")
+    link = ".file-preview:not([hidden]) .file-open"
+    page.wait_for(f"Boolean(document.querySelector('{link}'))")
+    click(page, link)
+    page.wait_for("activeFile?.data?.name === 'notes.md'")
+    assert page.eval("activeFile.data.path") == str(docs.resolve() / "notes.md")
+    click(page, link)
+    page.wait_for("activeFile?.data?.name === 'more.md'")
+    click(page, link)
+    page.wait_for("activeFile?.data?.text.startsWith('# Preview notes')")
+    assert page.eval("activeFile.data.path") == str(cwd.resolve() / "notes.md")
+
+
 def test_preview_default_and_context_actions(preview, launches):
     page, sid, cwd = preview
     # Sent attachments use the same keyboard-accessible entry point as reply file links.
