@@ -1724,6 +1724,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ControlError("An answer or explicit skip is required.")
                 c.answer(str(data.get("id") or ""), data["answers"])
                 return {"ok": True}
+            if action == "queue-effort":
+                c.set_queue_effort(str(data.get("queue_id") or ""), data.get("reasoning_effort"))
+                return {"ok": True}
             if action == "unqueue":
                 c.unqueue(str(data.get("text") or ""), queue_id=str(data.get("queue_id") or ""))
                 return {"state": c.state()}

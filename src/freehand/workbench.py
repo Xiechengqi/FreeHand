@@ -600,7 +600,8 @@ class Workbench:
         if action == "git-commit":
             revision = data.get("commit", "")
             require(isinstance(revision, str) and re.fullmatch(r"[a-fA-F0-9]{4,64}", revision), "Invalid commit ID.")
-            patch = read_git(git_root(cwd), "show", "--no-ext-diff", "--no-textconv", "--no-color", revision, "--")
+            patch = read_git(git_root(cwd), "-c", "core.quotePath=false", "show", "--no-ext-diff", "--no-textconv",
+                             "--no-color", revision, "--")
             return {"patch": patch[:400_000], "cut": len(patch) > 400_000}
         if action == "git-diff":
             root = git_root(cwd)
@@ -618,8 +619,9 @@ class Workbench:
                 except UnicodeError:
                     patch = "Binary file. Open the file preview instead."
             else:
-                patch = read_git(root, "diff", "--no-ext-diff", "--no-textconv", "--no-color",
-                                 "--ignore-submodules=dirty", *(["--cached"] if staged else []), "--", path)
+                patch = read_git(root, "-c", "core.quotePath=false", "diff", "--no-ext-diff", "--no-textconv",
+                                 "--no-color", "--ignore-submodules=dirty", *(["--cached"] if staged else []),
+                                 "--", path)
             return {"patch": patch[:400_000], "cut": len(patch) > 400_000, "path": path}
         if action == "terminals":
             return {"items": [t.read(int(data.get("after") or 0)) for t in self.terminals.values()

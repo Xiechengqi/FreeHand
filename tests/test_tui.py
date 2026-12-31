@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import io
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -51,6 +52,16 @@ def test_pasted_text_and_images_become_placeholders_that_expand_when_sent(tmp_pa
     assert text.startswith("look line 0\n") and "line 29" in text and "[Image #1]" in text
     assert [label for label, _ in images] == ["shot.png", "clipboard"] and not problems
     assert labels[0].startswith("[Image #1] shot.png")
+
+
+def test_history_replaces_only_real_image_placeholders(tmp_path):
+    path = tmp_path / "shot with spaces.png"
+    path.write_bytes(PNG)
+    app = ui.Interactive(session.create(tmp_path, interactive=True), tmp_path, pt_output=DummyOutput())
+    assert app.on_paste(f"'{path}'") == "[Image #1] "
+    app.images[2] = ("clipboard", PNG)
+    text = "look [Image #1] [Image #2] and [Image #12]"
+    assert app.for_history(text) == f"look {shlex.quote(str(path))} and [Image #12]"
 
 
 def test_clipboard_image_on_macos(monkeypatch):

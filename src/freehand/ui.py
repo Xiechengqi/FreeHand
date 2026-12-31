@@ -1718,9 +1718,16 @@ class Interactive:
         """What ↑ brings back of a sent message: pasted text whole, an image file by its path (it attaches again);
         a clipboard image, which nothing can bring back, is left out."""
         text = self.expand_pastes(text)
-        for n, path in self.image_paths.items():
-            text = text.replace(f"[Image #{n}]", shlex.quote(path))
-        return re.sub(r"\[Image #\d+\] ?", "", text)
+        def image_history(match: re.Match[str]) -> str:
+            n = int(match[1])
+            if n in self.image_paths:
+                return shlex.quote(self.image_paths[n]) + match[2]
+            if n in self.images:
+                return ""
+            # Literal labels are ordinary text, not unrecoverable clipboard attachments.
+            return match[0]
+
+        return re.sub(r"\[Image #(\d+)\]( ?)", image_history, text)
 
     def paste_image(self, pasted: bool = False) -> str | None:
         """Ctrl-V, or (*pasted*) a paste that brought no text. Every way out says something: a key that seems to do

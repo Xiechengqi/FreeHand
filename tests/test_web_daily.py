@@ -143,6 +143,26 @@ def test_repeated_terminal_open_does_not_create_multiple_shells(daily):
     assert daily.eval("held.filter(r => !r.body).length") == 1
 
 
+def test_worktree_setup_keeps_its_session_when_another_chat_is_open(client, chrome_page):
+    page = chrome_page
+    original, created = wb.create(client), wb.create(client)
+    scripts = [{"name": name, "command": f"echo {name}", "setup": True} for name in ("one", "two")]
+    assert wb.post(client, "scripts", original, items=scripts)[0] == 200
+    start(page, client, original)
+    page.eval("freehandPanels.refresh({pr: false})")
+    terminal_requests(page)
+    # The original chat is visible again by the time the new worktree's setup starts.
+    detail = {"id": created, "worktree": {"branch": "new"}}
+    page.eval(f"dispatchEvent(new CustomEvent('freehand-session-created', {{detail: {json.dumps(detail)}}}))")
+    for i, script in enumerate(scripts):
+        page.wait_for(f"held.length > {i}")
+        request = page.eval(f"held[{i}].body")
+        assert request["session"] == created
+        assert request["command"] == script["command"]
+        page.eval(f"held[{i}].resolve({{id: 'term-{i}'}})")
+    assert page.eval("$('termdock').hidden && !document.querySelector('.term-tab')")
+
+
 @pytest.mark.parametrize("stage", ["list", "start"])
 def test_terminal_late_response_stays_with_its_original_conversation(daily, client, stage):
     second = wb.create(client, True)

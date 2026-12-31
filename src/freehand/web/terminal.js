@@ -55,7 +55,8 @@
       if (rows === this.rows && cols === this.cols) return;
       const fit = (lines) => {
         for (const line of lines) {
-          if (line.length > cols) line.length = cols;
+          // The alternate screen is redrawn by its program; other rows keep what is clipped until it fits again.
+          if (lines === this.alt) this.trim(line);
           while (line.length < cols) line.push(blank(PLAIN));
         }
       };
@@ -79,6 +80,8 @@
       adjust(this.main, true); if (this.alt) adjust(this.alt, false);
       this.rows = rows; this.top = 0; this.bottom = rows - 1;
       this.x = Math.min(this.x, cols - 1); this.y = Math.min(this.y, rows - 1); this.pendingWrap = false;
+      // a cursor saved before the resize (ESC 7, CSI s, the alternate screen) is restored onto this screen
+      this.saved = { ...this.saved, x: Math.min(this.saved.x, cols - 1), y: Math.min(this.saved.y, rows - 1) };
       this.version++;
     }
     scrollUp(n = 1, top = this.top, bottom = this.bottom) {
@@ -102,6 +105,18 @@
       if (this.y === this.bottom) this.scrollUp();
       else if (this.y < this.rows - 1) this.y++;
     }
+    // Hide the clipped part of a main-screen or scrollback row until it fits again. A redraw supersedes it.
+    visible(line) {
+      if (line.length <= this.cols) return line;
+      const cells = line.slice(0, this.cols + 1);
+      this.trim(cells);
+      return cells;
+    }
+    trim(line) {
+      if (line.length <= this.cols) return;
+      if (line[this.cols].ch === "") line[this.cols - 1] = blank(PLAIN);
+      line.length = this.cols;
+    }
     put(ch) {
       const code = ch.codePointAt(0);
       if (code >= 0x300 && /[\p{Mn}\p{Me}]/u.test(ch)) {
@@ -121,6 +136,9 @@
         this.pendingWrap = false;
       }
       const line = this.lines[this.y];
+      this.trim(line);
+      this.splitWide(line, this.x);
+      this.splitWide(line, this.x + width);
       line[this.x] = { ch, attr: this.attr };
       if (width === 2 && this.x + 1 < this.cols) line[this.x + 1] = { ch: "", attr: this.attr };
       this.x += width;
@@ -165,6 +183,7 @@
       this.osc = ""; this.state = "text";
     }
     escape(ch) {
+      if (ch === "D" || ch === "E" || ch === "M") this.pendingWrap = false;
       this.state = "text";
       switch (ch) {
         case "[": this.state = "csi"; this.params = ""; return;
@@ -179,15 +198,34 @@
         default:
       }
     }
+    // If an edit cuts a two-column glyph, neither half can stand on its own.
+    splitWide(line, at) {
+      if (at > 0 && line[at]?.ch === "") {
+        line[at - 1] = blank(this.bgOnly());
+        line[at] = blank(this.bgOnly());
+      }
+    }
     clear(line, from, to) {
+      this.trim(line);
+      this.splitWide(line, from);
+      this.splitWide(line, to);
       for (let i = from; i < to; i++) line[i] = blank(this.bgOnly());
     }
     csi(final, raw) {
       const priv = raw.startsWith("?");
       const args = raw.replace(/^[?>=!]/, "").split(";").map((v) => parseInt(v, 10));
       const n = (i = 0, d = 1) => (Number.isFinite(args[i]) && args[i] > 0 ? args[i] : d);
+      // A column shift can split a pair at the insertion point or at the far end of the shifted range.
+      if (final === "P" || final === "@") {
+        const count = Math.min(n(), this.cols - this.x);
+        this.trim(this.lines[this.y]);
+        this.splitWide(this.lines[this.y], this.x);
+        this.splitWide(this.lines[this.y], final === "P" ? this.x + count : this.cols - count);
+      }
       const line = this.lines[this.y];
-      this.pendingWrap = false;
+      // Styling, status queries and input or cursor visibility flags don't move the cursor off the margin.
+      const flags = priv && (final === "h" || final === "l") && args.every(m => m === 1 || m === 25 || m === 2004);
+      if (final !== "m" && final !== "n" && final !== "c" && !flags) this.pendingWrap = false;
       switch (final) {
         case "A": this.y = Math.max(this.y < this.top ? 0 : this.top, this.y - n()); break;
         case "B": case "e": this.y = Math.min(this.y > this.bottom ? this.rows - 1 : this.bottom, this.y + n()); break;
@@ -220,9 +258,10 @@
         }
         case "L": if (this.y >= this.top && this.y <= this.bottom) this.scrollDown(n(), this.y, this.bottom); break;
         case "M": if (this.y >= this.top && this.y <= this.bottom) this.scrollUp(n(), this.y, this.bottom); break;
-        case "P": line.splice(this.x, Math.min(n(), this.cols - this.x));
+        case "P": this.trim(line); line.splice(this.x, Math.min(n(), this.cols - this.x));
           while (line.length < this.cols) line.push(blank(this.bgOnly())); break;
-        case "@": for (let i = 0; i < n() && this.x < this.cols; i++) line.splice(this.x, 0, blank(this.bgOnly()));
+        case "@": this.trim(line);
+          for (let i = 0; i < n() && this.x < this.cols; i++) line.splice(this.x, 0, blank(this.bgOnly()));
           line.length = this.cols; break;
         case "X": this.clear(line, this.x, Math.min(this.cols, this.x + n())); break;
         case "S": this.scrollUp(n()); break;
@@ -294,7 +333,7 @@
     // the visible text, for tests and for copying the screen
     text(withScrollback = false) {
       const rows = withScrollback && this.lines === this.main ? [...this.scrollback, ...this.lines] : this.lines;
-      return rows.map((l) => l.map((c) => c.ch).join("").replace(/\s+$/, "")).join("\n").replace(/\n+$/, "");
+      return rows.map((line) => this.visible(line).map((c) => c.ch).join("").trimEnd()).join("\n").trimEnd();
     }
     // the screen as HTML-free rows of runs: [{text, style}] per line, the cursor marked
     runs(withScrollback = true) {
@@ -302,9 +341,11 @@
       const offset = lines.length - this.rows;
       return lines.map((line, r) => {
         const out = [];
-        line.forEach((cell, c) => {
+        // The continuation cell has no separate DOM node to draw a cursor on.
+        const cursorCol = line[this.x]?.ch === "" ? this.x - 1 : this.x;
+        this.visible(line).forEach((cell, c) => {
           if (cell.ch === "") return;
-          const cursor = this.cursorVisible && r - offset === this.y && c === this.x;
+          const cursor = this.cursorVisible && r - offset === this.y && c === cursorCol;
           const style = styleOf(cell.attr, cursor);
           const last = out[out.length - 1];
           if (last && last.style === style && !cursor && !last.cursor) last.text += cell.ch;

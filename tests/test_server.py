@@ -1867,6 +1867,178 @@ def test_queue_waits_for_the_turn_but_steer_reaches_its_next_step(project, monke
         srv.close()
 
 
+def test_queued_effort_is_per_id_and_never_becomes_the_chat_default(project, monkeypatch):
+    srv = FakeResponses([[say("Done.")]] * 5)
+    try:
+        session.save_setting("api_base", srv.url)
+        session.save_setting("reasoning_effort", "medium")
+        session.set_trust(project.hub.cwd, True)
+        c = project.hub.create(project.hub.cwd)
+        c.busy = True
+        c.send("same", mode="queue")
+        c.configure("reasoning_effort", "low")
+        c.send("same", mode="queue")
+        c.configure("reasoning_effort", "medium")
+        first, second = c.state()["queued_messages"]
+        at = f"/api/sessions/{c.dir.name}/queue-effort"
+        assert project.request(at, {"queue_id": first["id"], "reasoning_effort": "high"})[0] == 200
+        assert first["reasoning_effort"] == "medium"  # An earlier snapshot must not change in place.
+        original = c.agent.call_model
+        seen = []
+
+        def call_model():
+            if len(srv.requests) == 1:
+                seen.append(c.state()["reasoning_effort"])
+                c.send("while high is running", mode="queue")
+            return original()
+
+        monkeypatch.setattr(c.agent, "call_model", call_model)
+        c.work("start", [])
+        assert seen == ["medium"]
+        assert project.request(at, {"queue_id": second["id"], "reasoning_effort": "high"})[0] == 409
+        c.send("regular turn")
+        c.worker.join(10)
+        assert [r["reasoning"]["effort"] for r in srv.requests] == ["medium", "high", "low", "medium", "medium"]
+        project.close()
+        restarted = Client(project.hub.cwd)
+        try:
+            state = restarted.request(f"/api/sessions/{c.dir.name}")[1]["state"]
+            assert state["reasoning_effort"] == "medium" and not state["queued_messages"]
+        finally:
+            restarted.close()
+    finally:
+        srv.close()
+
+
+def test_queued_effort_rejects_stale_ids_steers_and_unsupported_levels(project, monkeypatch):
+    session.set_trust(project.hub.cwd, True)
+    c = project.hub.create(project.hub.cwd)
+    c.busy = True
+    monkeypatch.setattr("freehand.modelmetadata.bundled_efforts", lambda: {"api.openai.com": {"limited": "low high"}})
+    c.configure("model", "limited")
+    c.send("same", mode="queue")
+    c.send("same", mode="steer")
+    c.send("same", mode="queue")
+    removed, steer, waiting = c.state()["queued_messages"]
+    c.unqueue("same", removed["id"])
+    at = f"/api/sessions/{c.dir.name}/queue-effort"
+    for key, level in [(removed["id"], "low"), (steer["id"], "low"), ("", "low"), (waiting["id"], "max"),
+                       (waiting["id"], None)]:
+        assert project.request(at, {"queue_id": key, "reasoning_effort": level})[0] == 409
+    assert c.state()["queued_messages"] == [steer, waiting]
+    assert "reasoning_effort" not in steer
+    c.busy = False
+
+
+def test_queued_message_keeps_its_model_when_another_is_chosen_later(project, monkeypatch):
+    monkeypatch.setattr("freehand.modelmetadata.bundled_efforts", lambda: {"api.openai.com": {"limited": "low high"}})
+    session.set_trust(project.hub.cwd, True)
+    c = project.hub.create(project.hub.cwd)
+    before = c.agent.cfg["model"]
+    seen = []
+
+    def turn(text, images):
+        seen.append((text, c.agent.cfg["model"], c.agent.cfg["reasoning_effort"]))
+        return True
+
+    monkeypatch.setattr(c, "turn", turn)
+    c.busy = True
+    c.send("review", mode="queue")
+    c.set_queue_effort(c.waiting[0]["id"], "xhigh")
+    c.configure("model", "limited")
+    c.configure("reasoning_effort", "low")
+    c.send("docs", mode="queue")
+    c.work("start", [])
+    assert seen[1:] == [("review", before, "xhigh"), ("docs", "limited", "low")]
+    assert (c.state()["model"], c.state()["reasoning_effort"]) == ("limited", "low")
+    assert not c.pending
+
+
+def test_queued_messages_each_run_on_the_model_they_were_sent_with(project, monkeypatch):
+    srv = FakeResponses([[say("Done.")]] * 4)
+    try:
+        for key, value in (("api_base", srv.url), ("model", "gpt-6-astra"), ("reasoning_effort", "medium")):
+            session.save_setting(key, value)
+        session.set_trust(project.hub.cwd, True)
+        c = project.hub.create(project.hub.cwd)
+        original = c.agent.call_model
+
+        def call_model():
+            if not srv.requests:
+                for text, model, effort in (("A", "gpt-6.3-astra", "high"), ("B", "gpt-6-astra", "low"),
+                                            ("C", "gpt-6.3-astra", "medium")):
+                    c.configure("model", model)
+                    c.configure("reasoning_effort", effort)
+                    c.send(text, mode="queue")
+                c.configure("model", "gpt-6-astra")
+            elif len(srv.requests) == 1:
+                assert session.read_settings()["model"] == "gpt-6-astra"     # a borrowed model is no new default
+            return original()
+
+        monkeypatch.setattr(c.agent, "call_model", call_model)
+        c.send("first")
+        c.worker.join(10)
+        assert [(r["model"], r["reasoning"]["effort"]) for r in srv.requests] == [
+            ("gpt-6-astra", "medium"), ("gpt-6.3-astra", "high"), ("gpt-6-astra", "low"), ("gpt-6.3-astra", "medium")]
+        assert c.state()["model"] == "gpt-6-astra" and not c.pending
+    finally:
+        srv.close()
+
+
+def test_a_queued_model_that_cannot_be_used_returns_the_message_and_keeps_the_chats_choice(project, monkeypatch):
+    from freehand.control import ControlError
+
+    session.set_trust(project.hub.cwd, True)
+    c = project.hub.create(project.hub.cwd)
+    monkeypatch.setattr(c, "turn", lambda text, images: True)
+    configure = c.configure
+
+    def refuse(key, value, *args, **kwargs):
+        if value == "gone" and kwargs.get("between_turns"):
+            raise ControlError("That model is gone.")
+        return configure(key, value, *args, **kwargs)
+
+    monkeypatch.setattr(c, "configure", refuse)
+    c.busy = True
+    c.configure("model", "gone")
+    c.send("not sent", mode="queue")
+    c.configure("model", "gpt-6.3-astra")
+    c.work("start", [])
+    assert c.state()["model"] == "gpt-6.3-astra" and not c.pending and not c.busy
+    assert "not sent" in json.dumps([e for e in c.buffer if e["type"] != "user"])
+
+
+@pytest.mark.parametrize("stop", [False, True], ids=["error", "interrupt"])
+def test_queued_effort_ends_even_when_the_turn_fails_or_is_stopped(project, monkeypatch, stop):
+    from freehand.runtime.agent import Cancelled, ModelError
+
+    session.set_trust(project.hub.cwd, True)
+    session.save_setting("reasoning_effort", "medium")
+    c = project.hub.create(project.hub.cwd)
+    c.busy = True
+    c.send("override", mode="queue")
+    c.set_queue_effort(c.waiting[0]["id"], "high")
+    c.send("not sent", mode="queue")
+    levels = []
+
+    def submit(*args, **kwargs):
+        levels.append(c.agent.cfg["reasoning_effort"])
+        if len(levels) == 1:
+            return "replied", "OK"
+        if stop:
+            c.interrupt()
+            raise Cancelled()
+        raise ModelError(400, "invalid request")
+
+    monkeypatch.setattr(c.agent, "submit", submit)
+    c.work("first", [])
+    assert levels == ["medium", "high"]
+    assert c.agent.cfg["reasoning_effort"] == c.state()["reasoning_effort"] == "medium"
+    assert not c.busy and not c.waiting
+    returned = [e.get("give_back") or e.get("texts") for e in c.buffer if e.get("give_back") or e.get("texts")]
+    assert returned == [["not sent"]]
+
+
 def test_queued_turns_use_the_model_and_effort_chosen_mid_turn(project, monkeypatch):
     srv = FakeResponses([[say("First.")], [say("Second.")], [say("Third.")]])
     try:
