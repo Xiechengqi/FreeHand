@@ -916,6 +916,10 @@ export default {
   "Nothing to go back to yet": "Поки немає до чого повернутися",
   "Nothing to revert": "Немає змін для скасування",
   "Nothing used on this plan in this period.": "За цей період на цьому тарифному плані нічого не використано.",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]:
+    "Коміт не створено: є нерозв’язані конфлікти в $1. Розв’яжіть їх, додайте файли до індексу на панелі "
+      + "Git і створіть коміт знову.",
   "Notifications": "Сповіщення",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, "
       + "then choose Notify again."]:
@@ -1007,6 +1011,8 @@ export default {
   "Pinned": "Закріплені",
   "Pinned to the top": "Закріплено вгорі",
   "Pinned to the top of the list": "Закріплено вгорі списку",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP не шифрується: інші люди в мережі можуть прочитати ваш ключ API і повідомлення.",
   "Plan limits": "Ліміти тарифного плану",
   "Pop stash": "Застосувати зміни й прибрати зі сховку",
   "Press keys…": "Натисніть клавіші…",
@@ -1356,6 +1362,8 @@ export default {
   "The conversation starts in a new folder on branch $1, from $2":
     "Розмова почнеться в новій папці на гілці $1, створеній від $2",
   "The conversation will go back to before this message.": "Розмова повернеться до стану перед цим повідомленням.",
+  "The current branch changed. Review the branch and try again.":
+    "Поточна гілка змінилася. Перевірте гілку й спробуйте ще раз.",
   "The diff is long; only its beginning is shown.": "Обсяг змін великий, тому показано лише початок порівняння.",
   "The editor that Open in editor uses": "Редактор для команди «Відкрити в редакторі»",
   "The file checkpoint is still being saved. Only the conversation will be undone.":
@@ -1511,6 +1519,8 @@ export default {
     "Використовуйте для ключа змінну з назвою у верхньому регістрі, наприклад CUSTOM_API_KEY.",
   "Use folder name": "Використати назву папки",
   "Use for new conversations": "Використовувати для нових розмов",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "Використовуйте HTTPS для вузла поза вашою мережею: через HTTP ключ API було б надіслано без шифрування.",
   "Use worktree": "Використовувати робоче дерево",
   "Use your ChatGPT plan": "Використати підписку ChatGPT",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1600,6 +1610,10 @@ export default {
   "Your model. Your files. Room to get things done.": "Ваша модель. Ваші файли. Простір для роботи.",
   "Your resource's name, as it appears in its endpoint address.":
     "Назва вашого ресурсу в тому вигляді, як її зазначено в адресі кінцевої точки.",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "Ваша оболонка запускалася надто довго, тому Freehand не зміг прочитати задані в ній ключі API. "
+      + "Збережіть ключ у налаштуваннях або приберіть повільні команди з файлів запуску оболонки.",
   "Your skills": "Ваші навички",
   "Zoom in": "Збільшити масштаб",
   "Zoom level": "Масштаб",

@@ -907,6 +907,10 @@ export default {
   "Nothing to go back to yet": "Henüz geri dönülecek bir yer yok",
   "Nothing to revert": "Geri alınacak değişiklik yok",
   "Nothing used on this plan in this period.": "Bu dönemde bu plan kapsamında kullanım olmadı.",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]:
+    "Hiçbir şey commit edilmedi: $1 içinde çözülmemiş çakışmalar var. Çakışmaları çözün, dosyaları Git "
+      + "panelinde hazırlama alanına ekleyin ve yeniden commit edin.",
   "Notifications": "Bildirimler",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, "
       + "then choose Notify again."]:
@@ -998,6 +1002,8 @@ export default {
   "Pinned": "Sabitlenenler",
   "Pinned to the top": "En üste sabitlendi",
   "Pinned to the top of the list": "Listenin en üstüne sabitlendi",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP şifrelenmez: ağdaki başkaları API anahtarınızı ve mesajlarınızı okuyabilir.",
   "Plan limits": "Plan sınırları",
   "Pop stash": "Stash kaydını uygula ve kaldır",
   "Press keys…": "Tuşlara basın…",
@@ -1347,6 +1353,8 @@ export default {
   "The conversation starts in a new folder on branch $1, from $2":
     "Sohbet, $2 temel alınarak oluşturulan $1 dalında, yeni bir klasörde başlar",
   "The conversation will go back to before this message.": "Sohbet bu mesajdan önceki haline dönecek.",
+  "The current branch changed. Review the branch and try again.":
+    "Geçerli branch değişti. Branch'i kontrol edip yeniden deneyin.",
   "The diff is long; only its beginning is shown.": "Fark çıktısı uzun olduğu için yalnızca başlangıcı gösteriliyor.",
   "The editor that Open in editor uses": "“Düzenleyicide aç” komutunun kullandığı düzenleyici",
   "The file checkpoint is still being saved. Only the conversation will be undone.":
@@ -1503,6 +1511,8 @@ export default {
     "CUSTOM_API_KEY gibi büyük harflerle yazılmış bir anahtar değişkeni kullanın.",
   "Use folder name": "Klasör adını kullan",
   "Use for new conversations": "Yeni sohbetlerde kullan",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "Kendi ağınızın dışındaki bir ana makine için HTTPS kullanın: HTTP, API anahtarını şifrelemeden gönderir.",
   "Use worktree": "Çalışma ağacı kullan",
   "Use your ChatGPT plan": "ChatGPT planınızı kullanın",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1591,6 +1601,10 @@ export default {
   "Your model. Your files. Room to get things done.":
     "Modeliniz. Dosyalarınız. İşinizi rahatça yapabileceğiniz bir alan.",
   "Your resource's name, as it appears in its endpoint address.": "Kaynağınızın uç nokta adresinde görünen adı.",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "Kabuğunuzun başlaması çok uzun sürdü, bu yüzden Freehand orada ayarlanan API anahtarlarını "
+      + "okuyamadı. Anahtarı Ayarlar'da kaydedin veya kabuğunuzun başlangıç dosyalarından yavaş komutları kaldırın.",
   "Your skills": "Becerileriniz",
   "Zoom in": "Yakınlaştır",
   "Zoom level": "Yakınlaştırma düzeyi",

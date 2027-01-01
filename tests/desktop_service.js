@@ -16,6 +16,7 @@ function deferred() {
 
 function harness(first, installed = false, profile = ["state.json"]) {
   const h = { outputs: [first], starts: [], loads: [], notices: [], events: [], pings: 0,
+    environments: [], shellLookups: 0,
     health: { busy: true }, recovery: {}, saved: {}, flush: async () => true };
   h.persisted = {};
   h.reads = [];
@@ -163,6 +164,18 @@ function harness(first, installed = false, profile = ["state.json"]) {
         },
       }) };
       if (name === "./notice") return { createNotices: () => ({ close() {}, clear() {} }) };
+      if (name === "./shellenv") return {
+        async loginShellEnvironment({ onTimeout }) {
+          h.shellLookups++;
+          if (h.slowShell) onTimeout();
+          return { MIFY_API_KEY: "from-login-shell", FREEHAND_BIN: "/wrong/freehand" };
+        },
+        mergeShellEnvironment(current, shell) {
+          const merged = { ...shell };
+          for (const [key, value] of Object.entries(current)) if (value !== "") merged[key] = value;
+          return merged;
+        },
+      };
       if (name === "./recovery") return {
         ...require("../desktop/recovery"),
         fits: body => !h.serviceMax || JSON.stringify(body).length <= h.serviceMax,
@@ -174,6 +187,11 @@ function harness(first, installed = false, profile = ["state.json"]) {
         assert.equal(bin, "/fake/freehand");
         assert.deepEqual(Array.from(args), ["web", "--background"]);
         assert.equal(options.cwd, "/home");
+        if (context.process.platform !== "win32") {
+          assert.equal(options.env.MIFY_API_KEY, "from-login-shell");
+          assert.equal(options.env.FREEHAND_BIN, "/fake/freehand", "the app's launch environment wins");
+        }
+        h.environments.push(options.env);
         assert.ok(h.outputs.length, "unexpected attempt to start a service");
         const answer = h.outputs.shift();
         h.starts.push(answer);
@@ -595,8 +613,19 @@ async function check() {
     assert.deepEqual(h.loads, [OLD + "#session/s1", NEW + "#session/s1"]);
     assert.deepEqual(h.events, ["start", "load", "keep", "save", "flush", "flushed", "start", "replay", "load"]);
     assert.deepEqual(h.saved, { "freehand.drafts": { s1: "unsent draft" } });
+    assert.equal(h.shellLookups, 1, "the login shell is read once, not on every service replacement");
     await h.tick();
     assert.equal(h.starts.length, 2, "successful replacement clears the pending update");
+  }
+
+  {
+    const h = harness({ url: OLD, stale: false });
+    h.slowShell = true;
+    await h.launch();
+    const told = () => h.notices.filter(message => /shell took too long/.test(message)).length;
+    assert.equal(told(), 1, "keys missing because of a slow shell must be explained");
+    await h.window.loadURL(OLD);
+    assert.equal(told(), 1, "and only once per launch");
   }
 
   {

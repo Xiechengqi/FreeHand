@@ -797,6 +797,8 @@ export default {
   "Nothing to go back to yet": "還沒有可回退的內容",
   "Nothing to revert": "沒有可還原的改動",
   "Nothing used on this plan in this period.": "這段時間沒有使用該訂閱。",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]: "未提交任何內容：$1 中仍有未解決的衝突。請先解決衝突，在 Git 面板中暫存這些檔案，然後重新提交。",
   "Notifications": "通知",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, then "
     + "choose Notify again."]: "此頁面的通知已被阻止：請在瀏覽器的網站設定中允許通知，然後再次選擇「通知」。",
@@ -878,6 +880,8 @@ export default {
   "Pinned": "已置頂",
   "Pinned to the top": "已置頂",
   "Pinned to the top of the list": "已置頂",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP 連線未加密：網路中的其他人可能讀取你的 API 金鑰和訊息。",
   "Plan limits": "訂閱額度",
   "Pop stash": "恢復最近的貯藏",
   "Press keys…": "按下快捷鍵…",
@@ -1193,6 +1197,7 @@ export default {
     "會話將獲得獨立目錄，基於 $1 新建分支，可與其他會話並行而不影響當前檢出。分支名：",
   "The conversation starts in a new folder on branch $1, from $2": "會話將在新目錄中開始，分支 $1，基於 $2",
   "The conversation will go back to before this message.": "對話將回退到這條訊息傳送之前。",
+  "The current branch changed. Review the branch and try again.": "目前分支已變更。請檢查分支後重試。",
   "The diff is long; only its beginning is shown.": "差異較長，僅顯示開頭部分。",
   "The editor that Open in editor uses": "「在編輯器中開啟」使用的編輯器",
   "The file checkpoint is still being saved. Only the conversation will be undone.": "檔案檢查點仍在儲存中，本次僅回退對話。",
@@ -1314,6 +1319,8 @@ export default {
   "Use an uppercase key variable, such as CUSTOM_API_KEY.": "請使用大寫金鑰變數名，例如 CUSTOM_API_KEY。",
   "Use folder name": "使用資料夾名",
   "Use for new conversations": "用於新會話",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "不在你本機網路中的位址請使用 HTTPS：HTTP 會以明文傳送 API 金鑰。",
   "Use worktree": "使用工作樹",
   "Use your ChatGPT plan": "使用你的 ChatGPT 訂閱",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1394,6 +1401,9 @@ export default {
   "Your manual limits are kept. You can also set limits for individual models below.": "已保留手動限額，也可在下方為單個模型設定限額。",
   "Your model. Your files. Room to get things done.": "用你選擇的模型，在你的檔案裡，把想法變成成果。",
   "Your resource's name, as it appears in its endpoint address.": "資源名稱，即端點地址中的那一段。",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "你的 shell 啟動太慢，Freehand 未能讀取其中設定的 API 金鑰。請在設定中儲存金鑰，或從 shell 啟動檔案中移除較慢的命令。",
   "Your skills": "你的技能",
   "Zoom in": "放大",
   "Zoom level": "縮放比例",

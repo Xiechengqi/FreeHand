@@ -915,6 +915,10 @@ export default {
   "Nothing to go back to yet": "Пока не к чему вернуться",
   "Nothing to revert": "Нет изменений для отмены",
   "Nothing used on this plan in this period.": "За этот период на этом тарифе ничего не использовано.",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]:
+    "Коммит не создан: есть неразрешённые конфликты в $1. Разрешите их, добавьте файлы в индекс на "
+      + "панели Git и создайте коммит снова.",
   "Notifications": "Уведомления",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, "
       + "then choose Notify again."]:
@@ -1006,6 +1010,8 @@ export default {
   "Pinned": "Закреплённые",
   "Pinned to the top": "Закреплено вверху",
   "Pinned to the top of the list": "Закреплено вверху списка",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP не шифруется: другие люди в сети могут прочитать ваш ключ API и сообщения.",
   "Plan limits": "Лимиты тарифа",
   "Pop stash": "Применить изменения и удалить запись из stash",
   "Press keys…": "Нажмите клавиши…",
@@ -1354,6 +1360,8 @@ export default {
   "The conversation starts in a new folder on branch $1, from $2":
     "Беседа начнётся в новой папке в ветке $1 на основе $2",
   "The conversation will go back to before this message.": "Беседа вернётся к состоянию до этого сообщения.",
+  "The current branch changed. Review the branch and try again.":
+    "Текущая ветка изменилась. Проверьте ветку и повторите попытку.",
   "The diff is long; only its beginning is shown.": "Результат сравнения слишком длинный. Показано только его начало.",
   "The editor that Open in editor uses": "Редактор для команды «Открыть в редакторе»",
   "The file checkpoint is still being saved. Only the conversation will be undone.":
@@ -1482,7 +1490,7 @@ export default {
   "Unarchived": "Извлечено из архива",
   "Undo": "Отменить",
   "Undo restore": "Отменить восстановление",
-  "Undo these": "Отменить выбранное",
+  "Undo these": "Отменить все изменения",
   "Undo those changes": "Отменить эти изменения",
   "Unknown model": "Неизвестная модель",
   "Unpin": "Открепить",
@@ -1508,6 +1516,8 @@ export default {
     "Имя переменной с ключом должно быть в верхнем регистре, например CUSTOM_API_KEY.",
   "Use folder name": "Использовать имя папки",
   "Use for new conversations": "Использовать для новых бесед",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "Используйте HTTPS для узла за пределами вашей сети: по HTTP ключ API был бы отправлен без шифрования.",
   "Use worktree": "Использовать рабочее дерево",
   "Use your ChatGPT plan": "Использовать подписку ChatGPT",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1597,6 +1607,10 @@ export default {
   "Your model. Your files. Room to get things done.": "Ваша модель. Ваши файлы. Простор для работы.",
   "Your resource's name, as it appears in its endpoint address.":
     "Имя вашего ресурса в том виде, в котором оно указано в адресе конечной точки.",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "Ваша оболочка запускалась слишком долго, поэтому Freehand не смог прочитать заданные в ней ключи "
+      + "API. Сохраните ключ в настройках или уберите медленные команды из файлов запуска оболочки.",
   "Your skills": "Ваши навыки",
   "Zoom in": "Увеличить масштаб",
   "Zoom level": "Масштаб",

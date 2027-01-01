@@ -828,6 +828,8 @@ export default {
   "Nothing to go back to yet": "まだ戻れる履歴がありません",
   "Nothing to revert": "元に戻す変更はありません",
   "Nothing used on this plan in this period.": "この期間にこのプランの利用はありません。",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]: "何もコミットされていません：$1 に未解決の競合があります。競合を解決し、Git パネルでファイルをステージしてから、もう一度コミットしてください。",
   "Notifications": "通知",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, "
       + "then choose Notify again."]:
@@ -911,6 +913,8 @@ export default {
   "Pinned": "ピン留め済み",
   "Pinned to the top": "先頭に固定しました",
   "Pinned to the top of the list": "リストの先頭に固定しました",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP 接続は暗号化されません。ネットワーク上の他の人に API キーやメッセージを読み取られる可能性があります。",
   "Plan limits": "プランの利用上限",
   "Pop stash": "スタッシュを適用して削除",
   "Press keys…": "キーを押してください…",
@@ -1230,6 +1234,7 @@ export default {
     "$1 から新しいブランチを作成し、会話専用のフォルダーを用意します。現在のチェックアウトに影響を与えずに、他の会話と並行して作業できます。ブランチ名を入力してください：",
   "The conversation starts in a new folder on branch $1, from $2": "$2 を起点とするブランチ $1 の新しいフォルダーで会話を開始します",
   "The conversation will go back to before this message.": "会話はこのメッセージの直前の状態に戻ります。",
+  "The current branch changed. Review the branch and try again.": "現在のブランチが変わりました。ブランチを確認して、もう一度お試しください。",
   "The diff is long; only its beginning is shown.": "差分が長いため、冒頭のみ表示しています。",
   "The editor that Open in editor uses": "「エディターで開く」で使用するエディター",
   "The file checkpoint is still being saved. Only the conversation will be undone.": "ファイルのチェックポイントを保存中です。会話のみが元に戻ります。",
@@ -1358,6 +1363,8 @@ export default {
   "Use an uppercase key variable, such as CUSTOM_API_KEY.": "キーの変数名には CUSTOM_API_KEY のように大文字を使用してください。",
   "Use folder name": "フォルダー名を使用",
   "Use for new conversations": "新しい会話で使用",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "自分のネットワーク外のホストには HTTPS を使用してください。HTTP では API キーが暗号化されずに送信されます。",
   "Use worktree": "ワークツリーを使用",
   "Use your ChatGPT plan": "ChatGPT のプランを利用",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1441,6 +1448,9 @@ export default {
     "手動で設定した上限は維持されます。以下でモデルごとに上限を設定することもできます。",
   "Your model. Your files. Room to get things done.": "自分のモデル、自分のファイル。作業に集中できる場所。",
   "Your resource's name, as it appears in its endpoint address.": "エンドポイントのアドレスに記載されているリソース名。",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "シェルの起動に時間がかかりすぎたため、Freehand はそこで設定された API キーを読み取れませんでした。設定でキーを保存するか、シェルの起動ファイルから時間のかかるコマンドを削除してください。",
   "Your skills": "マイスキル",
   "Zoom in": "拡大",
   "Zoom level": "ズーム倍率",

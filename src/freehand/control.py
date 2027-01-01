@@ -327,15 +327,16 @@ class Controller:
         self.pending: dict[str, Any] = {}       # settings chosen mid-turn take effect once it is over
         self.tail: threading.Event | None = None          # set to stop reading the running command's output
         # Several file-revert notices can be visible at once. Never use the forced rewind's recovery slot.
-        self._file_reverts: dict[str, tuple[str, list[str]]] = {}
+        self.file_reverts: dict[str, tuple[str, list[str]]] = {}
         self._last_snap: threading.Event | None = None    # latest background snapshot, awaited by undo/rewind/branch
         self.retry: dict[str, Any] | None = None
         self.doing: dict[str, Any] | None = None          # what a working turn is at now, for Activity to show
         self.transport_notice: dict[str, Any] | None = None
-        self.seq = 0
         self.buffer: deque[dict[str, Any]] = deque(maxlen=500)   # recent events for SSE Last-Event-ID replay
         # A tab can leave before a follow-up is returned. Keep it until the draft save succeeds.
-        self.pending_returns: dict[str, dict[str, Any]] = {}
+        self._returns = self.dir / ".state" / "returns"
+        self.pending_returns = self._read_returns()
+        self.seq = max((event["seq"] for event in self.pending_returns.values()), default=0)
         self.titling = False
         self.asked_at = 0.0                               # when the person last sent a message that started a turn
         self._said, self._said_at = "", -1                # the reply being streamed, and the items before it
@@ -359,6 +360,26 @@ class Controller:
         threading.Thread(target=self.watch, name="freehand-watch", daemon=True).start()
 
     # ---- what listeners get --------------------------------------------------------------------------------------- #
+    def _read_returns(self) -> dict[str, dict[str, Any]]:
+        pending = []
+        for path in self._returns.glob("*.json"):
+            try:
+                event = json.loads(osutil.read_text(path))
+            except (OSError, ValueError):
+                continue
+            if (isinstance(event, dict) and event.get("return_id") == path.stem and event.get("type") == "returned"
+                    and isinstance(event.get("seq"), int) and isinstance(event.get("texts"), list)
+                    and isinstance(event.get("images"), list)):
+                pending.append(event)
+        pending.sort(key=lambda event: event["seq"])
+        return {event["return_id"]: event for event in pending}
+
+    def acknowledge_return(self, return_id: str) -> None:
+        with self.lock:
+            if return_id in self.pending_returns:
+                (self._returns / f"{return_id}.json").unlink(missing_ok=True)
+                del self.pending_returns[return_id]
+
     def emit(self, event: dict[str, Any]) -> None:
         if event.get("type") == "turn_end":
             self.suggestion_turn = uuid.uuid4().hex if event.get("status") in ("replied", "done") else None
@@ -401,6 +422,13 @@ class Controller:
                     "return_id": return_id,
                     "seq": self.seq,
                 }
+            if kind in ("returned", "turn_end") and event.get("return_id") in self.pending_returns:
+                # Activity can stop a chat that no tab will open again before the service exits.
+                key = event["return_id"]
+                try:
+                    session._atomic_write_json(self._returns / f"{key}.json", self.pending_returns[key])
+                except OSError:
+                    pass  # Still deliver the in-memory copy to any connected tab.
             self.buffer.append(event)
             listeners = list(self.listeners)
         for listener in listeners:
@@ -600,8 +628,8 @@ class Controller:
             self._closed.clear()
 
     def can_evict(self) -> bool:
-        """Under the controller lock: don't lose state that cannot be rebuilt from disk."""
-        return not (self.busy or self.elsewhere or self.listeners or self.pending_returns or self._file_reverts
+        """Under the controller lock: the hub retains file recoveries separately from the controller."""
+        return not (self.busy or self.elsewhere or self.listeners or self.pending_returns
                     or self.questions.pending or (self._last_snap and not self._last_snap.is_set())
                     or self.suggestions.saved.get("status") == "pending")
 
@@ -755,8 +783,15 @@ class Controller:
                     raise ControlError("This failed request is no longer current.")
             elif self.busy:
                 parts = [image_part(data) for _, data in images or []]
-                attachments = [{"name": name, "picture": export.store_image(self.dir / ".state" / "queue", data).name}
-                               for name, data in images or []]
+                queue = self.dir / ".state" / "queue"
+                attachments = []
+                try:
+                    for name, data in images or []:
+                        picture = export.store_image(queue, data, temporary=True)
+                        attachments.append({"name": name, "picture": picture.name})
+                except OSError:
+                    self.discard_queue_images({"images": attachments})
+                    raise
                 self.queued.append(text)
                 entry = {"id": uuid.uuid4().hex, "text": text, "mode": mode, "images": attachments}
                 self.waiting.append(entry)
@@ -794,13 +829,23 @@ class Controller:
         self.worker.start()
         return "started"
 
+    def discard_queue_images(self, entry: dict[str, Any]) -> None:
+        # Take back reads the images before unqueue. Delivery and Stop have their own copies in memory.
+        for image in entry.get("images", []):
+            try:
+                (self.dir / ".state" / "queue" / "images" / image["picture"]).unlink(missing_ok=True)
+            except OSError:
+                pass  # A busy preview file must not prevent withdrawal.
+
     def forget_waiting(self, text: str, mode: str, latest: bool = False) -> dict[str, Any] | None:
         """Delivery and withdrawal must not consume an identical message queued in the other mode."""
         indices = range(len(self.waiting) - 1, -1, -1) if latest else range(len(self.waiting))
         entry = next((self.waiting.pop(i) for i in indices
                       if self.waiting[i]["text"] == text and self.waiting[i]["mode"] == mode), None)
-        if entry is not None and text in self.queued:
-            self.queued.remove(text)
+        if entry is not None:
+            self.discard_queue_images(entry)
+            if text in self.queued:
+                self.queued.remove(text)
         return entry
 
     def set_queue_effort(self, queue_id: str, effort: str) -> None:
@@ -833,6 +878,7 @@ class Controller:
                     removed = deferred[index] if index < len(deferred) else None
                     if removed:
                         self.waiting.remove(removed)
+                        self.discard_queue_images(removed)
                     self.queued.remove(text)
                     self.questions.reopen(text)             # an answer goes back to its question, not to the input
                     self.emit({"type": "unqueued", "text": text, "queue_id": removed["id"] if removed else None,
@@ -855,9 +901,13 @@ class Controller:
         if title:
             self.emit({"type": "title", "title": title})
 
+    def sent(self) -> list[dict[str, Any]]:
+        """The person's messages, also the ones delivered mid-turn, oldest first."""
+        return [e for e in export.timeline(self.dir) if e["kind"] == "user"]
+
     def asked(self) -> list[dict[str, Any]]:
         """The messages the person sent as turns (not the ones delivered mid-turn), oldest first."""
-        return [e for e in export.timeline(self.dir) if e["kind"] == "user" and not e.get("queued")]
+        return [e for e in self.sent() if not e.get("queued")]
 
     def asked_count(self) -> int:
         """How many messages the person sent as turns, without rebuilding the timeline."""
@@ -967,6 +1017,8 @@ class Controller:
         self.stopping = False
         self.return_waiting()
         self.queued.clear()
+        for entry in self.waiting:
+            self.discard_queue_images(entry)
         self.waiting.clear()
         self.deferred.clear()
         problem = problem or self.apply_pending()
@@ -1302,24 +1354,14 @@ class Controller:
         except SnapshotError as exc:
             raise ControlError(f"The files could not be restored: {exc}") from None
         if done:
-            self._file_reverts[before] = (last["commit"], [p for _, p in done])
-            if len(self._file_reverts) > 16:
-                del self._file_reverts[next(iter(self._file_reverts))]
+            self.file_reverts[before] = (last["commit"], [p for _, p in done])
+            if len(self.file_reverts) > 16:
+                del self.file_reverts[next(iter(self.file_reverts))]
             files = ", ".join(p for _, p in done[:20]) + (f" and {len(done) - 20} more" if len(done) > 20 else "")
             self.agent.notes.append(f"[harness] the user undid the file changes made since their message "
                                     f"“{last['label']}”; these files are back to their earlier state: {files}.")
         return {"label": last["label"], "files": [{"status": s, "path": p} for s, p in done],
                 "recovery": before if done else None}
-
-    def cut_point(self, record: dict[str, Any] | None, text: str, nth: int) -> int | None:
-        """Where the transcript goes back to: before the message's item. None when a context edit took it out."""
-        items, snippet = self.agent.items, text.strip()[:200]
-        found = [i for i, item in enumerate(items) if snippet and snippet in ui.user_item_text(item)]
-        if record is not None:
-            at = int(record.get("items") or 0)
-            if any(at <= i <= at + 2 for i in found):
-                return at
-        return found[min(nth, len(found) - 1)] if found else None
 
     def rewind_preview(self, n: int) -> dict[str, Any]:
         self.idle()
@@ -1348,7 +1390,8 @@ class Controller:
         code, talk = what in ("code", "both"), what in ("conversation", "both")
         if code:
             self._wait_snapshot()
-        shown = self.asked()
+        sent = self.sent()
+        shown = [e for e in sent if not e.get("queued")]
         if not 0 <= n < len(shown) or what not in ("conversation", "code", "both"):
             raise ControlError("There is no such message to go back to.")
         records = self.messages()
@@ -1356,7 +1399,7 @@ class Controller:
         record = records[n - offset] if 0 <= n - offset < len(records) else None
         firsts = [(e["text"].strip().splitlines() or [""])[0] for e in shown]
         text = shown[n]["text"]
-        cut = self.cut_point(record, text, sum(1 for f in firsts[:n] if f == firsts[n]))
+        cut = ui.cut_point(self.agent.items, sent, shown[n], record)
         changes: list[tuple[str, str]] = []
         if talk and cut is None:
             raise ControlError("A context edit took this message out of the transcript; only the files can go back.")
@@ -1398,10 +1441,10 @@ class Controller:
         self._wait_snapshot()
         expected = None
         if recovery is not None:
-            if recovery not in self._file_reverts:
+            if recovery not in self.file_reverts:
                 raise ControlError("This file recovery is no longer available.")
             before = recovery
-            expected, paths = self._file_reverts[recovery]
+            expected, paths = self.file_reverts[recovery]
         elif self.snaps.overwritten:
             before, paths = self.snaps.overwritten
         else:
@@ -1411,7 +1454,7 @@ class Controller:
         except SnapshotError as exc:
             raise ControlError(f"The files could not be restored: {exc}") from None
         if recovery is not None:
-            self._file_reverts.pop(recovery, None)
+            self.file_reverts.pop(recovery, None)
         else:
             self.snaps.overwritten = None
         if done:
@@ -1426,7 +1469,8 @@ class Controller:
         if self.busy:
             raise ControlError("This waits until the model is done.")
         self._wait_snapshot()
-        shown = self.asked()
+        sent = self.sent()
+        shown = [e for e in sent if not e.get("queued")]
         if not 0 <= n < len(shown):
             raise ControlError("There is no such reply to branch from.")
         records = self.messages()
@@ -1435,8 +1479,7 @@ class Controller:
         if n + 1 < len(shown):                             # a reply before the last: cut before the next message
             nxt = n + 1
             record = records[nxt - offset] if 0 <= nxt - offset < len(records) else None
-            firsts = [(e["text"].strip().splitlines() or [""])[0] for e in shown]
-            cut = self.cut_point(record, shown[nxt]["text"], sum(1 for f in firsts[:nxt] if f == firsts[nxt]))
+            cut = ui.cut_point(items, sent, shown[nxt], record)
             if cut is None:
                 raise ControlError("A context edit took the next message out of the transcript, so the conversation "
                                    "cannot be cut after this reply.")

@@ -921,6 +921,10 @@ export default {
   "Nothing to go back to yet": "Aún no hay ningún punto al que volver",
   "Nothing to revert": "No hay nada que revertir",
   "Nothing used on this plan in this period.": "No se registró uso de este plan en este período.",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]:
+    "No se hizo ningún commit: hay conflictos sin resolver en $1. Resuélvelos, prepara los archivos en "
+      + "el panel de Git y vuelve a hacer commit.",
   "Notifications": "Notificaciones",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, "
       + "then choose Notify again."]:
@@ -1013,6 +1017,8 @@ export default {
   "Pinned": "Fijadas",
   "Pinned to the top": "Fijado arriba",
   "Pinned to the top of the list": "Fijado al principio de la lista",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP no está cifrado: otras personas en la red podrían leer tu clave de API y tus mensajes.",
   "Plan limits": "Límites del plan",
   "Pop stash": "Aplicar y eliminar el stash",
   "Press keys…": "Pulsa las teclas…",
@@ -1360,6 +1366,8 @@ export default {
   "The conversation starts in a new folder on branch $1, from $2":
     "La conversación comienza en una carpeta nueva en la rama $1, creada a partir de $2",
   "The conversation will go back to before this message.": "La conversación volverá al estado anterior a este mensaje.",
+  "The current branch changed. Review the branch and try again.":
+    "La rama actual cambió. Revisa la rama e inténtalo de nuevo.",
   "The diff is long; only its beginning is shown.": "La comparación de cambios es extensa. Solo se muestra el inicio.",
   "The editor that Open in editor uses": "El editor que usa la opción «Abrir en el editor»",
   "The file checkpoint is still being saved. Only the conversation will be undone.":
@@ -1522,6 +1530,8 @@ export default {
     "Usa una variable en mayúsculas para la clave, como CUSTOM_API_KEY.",
   "Use folder name": "Usar el nombre de la carpeta",
   "Use for new conversations": "Usar en nuevas conversaciones",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "Usa HTTPS para un host fuera de tu propia red: HTTP enviaría la clave de API sin cifrar.",
   "Use worktree": "Usar worktree",
   "Use your ChatGPT plan": "Usa tu plan de ChatGPT",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1611,6 +1621,10 @@ export default {
   "Your model. Your files. Room to get things done.": "Tu modelo. Tus archivos. Espacio para trabajar.",
   "Your resource's name, as it appears in its endpoint address.":
     "Nombre de tu recurso, tal como aparece en la dirección de su punto de conexión.",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "Tu shell tardó demasiado en iniciarse, así que Freehand no pudo leer las claves de API definidas en "
+      + "ella. Guarda la clave en Ajustes o quita los comandos lentos de los archivos de inicio de tu shell.",
   "Your skills": "Tus habilidades",
   "Zoom in": "Acercar",
   "Zoom level": "Nivel de zoom",

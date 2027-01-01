@@ -908,6 +908,10 @@ export default {
   "Nothing to go back to yet": "Chưa có gì để quay lại",
   "Nothing to revert": "Không có gì để hoàn tác",
   "Nothing used on this plan in this period.": "Chưa sử dụng gì trong gói này ở kỳ này.",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]:
+    "Chưa commit nội dung nào: vẫn còn xung đột chưa được giải quyết trong $1. Hãy giải quyết xung đột, "
+      + "stage các tệp trong bảng Git rồi commit lại.",
   "Notifications": "Thông báo",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, "
       + "then choose Notify again."]:
@@ -997,6 +1001,8 @@ export default {
   "Pinned": "Đã ghim",
   "Pinned to the top": "Đã ghim lên đầu",
   "Pinned to the top of the list": "Đã ghim lên đầu danh sách",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP không được mã hóa: người khác trong mạng có thể đọc khóa API và tin nhắn của bạn.",
   "Plan limits": "Giới hạn của gói",
   "Pop stash": "Áp dụng rồi xóa stash",
   "Press keys…": "Nhấn các phím…",
@@ -1339,6 +1345,8 @@ export default {
   "The conversation starts in a new folder on branch $1, from $2":
     "Cuộc trò chuyện bắt đầu trong thư mục mới trên nhánh $1, tạo từ $2",
   "The conversation will go back to before this message.": "Cuộc trò chuyện sẽ trở về thời điểm trước tin nhắn này.",
+  "The current branch changed. Review the branch and try again.":
+    "Branch hiện tại đã thay đổi. Hãy kiểm tra branch rồi thử lại.",
   "The diff is long; only its beginning is shown.": "Bản so sánh thay đổi quá dài nên chỉ hiển thị phần đầu.",
   "The editor that Open in editor uses": "Trình soạn thảo dùng cho thao tác “Mở trong trình soạn thảo”",
   "The file checkpoint is still being saved. Only the conversation will be undone.":
@@ -1493,6 +1501,8 @@ export default {
     "Dùng tên biến khóa viết hoa, chẳng hạn như CUSTOM_API_KEY.",
   "Use folder name": "Dùng tên thư mục",
   "Use for new conversations": "Dùng cho cuộc trò chuyện mới",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "Hãy dùng HTTPS cho máy chủ nằm ngoài mạng của bạn: HTTP sẽ gửi khóa API mà không mã hóa.",
   "Use worktree": "Dùng worktree",
   "Use your ChatGPT plan": "Dùng gói ChatGPT của bạn",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1582,6 +1592,10 @@ export default {
   "Your model. Your files. Room to get things done.": "Mô hình của bạn. Tệp của bạn. Không gian để làm việc hiệu quả.",
   "Your resource's name, as it appears in its endpoint address.":
     "Tên tài nguyên của bạn như hiển thị trong địa chỉ điểm cuối của tài nguyên.",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "Shell của bạn khởi động quá lâu nên Freehand không đọc được các khóa API được đặt trong đó. Hãy lưu "
+      + "khóa trong phần Cài đặt hoặc xóa các lệnh chậm khỏi tệp khởi động của shell.",
   "Your skills": "Kỹ năng của bạn",
   "Zoom in": "Phóng to",
   "Zoom level": "Mức thu phóng",

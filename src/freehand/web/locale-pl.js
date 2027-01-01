@@ -916,6 +916,10 @@ export default {
   "Nothing to go back to yet": "Nie ma jeszcze do czego wrócić",
   "Nothing to revert": "Brak zmian do cofnięcia",
   "Nothing used on this plan in this period.": "Brak użycia w ramach tego planu w tym okresie.",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]:
+    "Niczego nie zatwierdzono: w $1 są nierozwiązane konflikty. Rozwiąż je, dodaj pliki do indeksu w "
+      + "panelu Git, a następnie ponownie utwórz commit.",
   "Notifications": "Powiadomienia",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, "
       + "then choose Notify again."]:
@@ -1008,6 +1012,8 @@ export default {
   "Pinned": "Przypięte",
   "Pinned to the top": "Przypięto na górze",
   "Pinned to the top of the list": "Przypięto na górze listy",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP nie jest szyfrowane: inne osoby w sieci mogą odczytać klucz API i wiadomości.",
   "Plan limits": "Limity planu",
   "Pop stash": "Zastosuj i usuń wpis ze schowka Git",
   "Press keys…": "Naciśnij klawisze…",
@@ -1359,6 +1365,8 @@ export default {
     "Rozmowa rozpocznie się w nowym folderze na gałęzi $1 utworzonej na podstawie $2",
   "The conversation will go back to before this message.":
     "Rozmowa zostanie przywrócona do stanu sprzed tej wiadomości.",
+  "The current branch changed. Review the branch and try again.":
+    "Bieżąca gałąź się zmieniła. Sprawdź gałąź i spróbuj ponownie.",
   "The diff is long; only its beginning is shown.": "Porównanie jest długie. Wyświetlono tylko jego początek.",
   "The editor that Open in editor uses": "Edytor używany przez polecenie „Otwórz w edytorze”",
   "The file checkpoint is still being saved. Only the conversation will be undone.":
@@ -1515,6 +1523,8 @@ export default {
     "Użyj nazwy zmiennej klucza zapisanej wielkimi literami, np. CUSTOM_API_KEY.",
   "Use folder name": "Użyj nazwy folderu",
   "Use for new conversations": "Używaj w nowych rozmowach",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "Użyj HTTPS dla hosta spoza własnej sieci: HTTP wysłałoby klucz API bez szyfrowania.",
   "Use worktree": "Użyj drzewa roboczego",
   "Use your ChatGPT plan": "Użyj swojego planu ChatGPT",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1603,6 +1613,10 @@ export default {
   "Your model. Your files. Room to get things done.": "Twój model. Twoje pliki. Przestrzeń do pracy.",
   "Your resource's name, as it appears in its endpoint address.":
     "Nazwa zasobu w postaci, w jakiej występuje w adresie jego punktu końcowego.",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "Powłoka uruchamiała się zbyt długo, więc Freehand nie mógł odczytać ustawionych w niej kluczy API. "
+      + "Zapisz klucz w ustawieniach lub usuń wolne polecenia z plików startowych powłoki.",
   "Your skills": "Twoje umiejętności",
   "Zoom in": "Powiększ",
   "Zoom level": "Poziom powiększenia",

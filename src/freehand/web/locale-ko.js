@@ -827,6 +827,8 @@ export default {
   "Nothing to go back to yet": "아직 돌아갈 이전 상태 없음",
   "Nothing to revert": "되돌릴 변경 사항 없음",
   "Nothing used on this plan in this period.": "이 기간에 이 요금제로 사용한 내역이 없습니다.",
+  ["Nothing was committed: there are unresolved conflicts in $1. Resolve them, stage the files in the "
+    + "Git panel, then commit again."]: "커밋된 내용이 없습니다. $1에 해결되지 않은 충돌이 있습니다. 충돌을 해결하고 Git 패널에서 파일을 스테이징한 다음 다시 커밋하세요.",
   "Notifications": "알림",
   ["Notifications are blocked for this page: allow them in the browser's settings for this site, "
       + "then choose Notify again."]:
@@ -910,6 +912,8 @@ export default {
   "Pinned": "고정됨",
   "Pinned to the top": "맨 위에 고정됨",
   "Pinned to the top of the list": "목록 맨 위에 고정됨",
+  "Plain HTTP is not encrypted: others on the network could read your API key and messages.":
+    "HTTP 연결은 암호화되지 않습니다. 네트워크의 다른 사람이 API 키와 메시지를 읽을 수 있습니다.",
   "Plan limits": "요금제 한도",
   "Pop stash": "스태시 적용 후 삭제",
   "Press keys…": "키를 누르세요…",
@@ -1230,6 +1234,7 @@ export default {
     "현재 체크아웃한 파일에 영향을 주지 않고 다른 대화와 동시에 작업할 수 있도록 $1에서 새 브랜치를 만들고 이 대화에 전용 폴더를 할당합니다. 브랜치 이름을 입력하세요:",
   "The conversation starts in a new folder on branch $1, from $2": "$2에서 분기한 $1 브랜치의 새 폴더에서 대화를 시작합니다",
   "The conversation will go back to before this message.": "대화가 이 메시지 이전으로 돌아갑니다.",
+  "The current branch changed. Review the branch and try again.": "현재 브랜치가 변경되었습니다. 브랜치를 확인한 후 다시 시도하세요.",
   "The diff is long; only its beginning is shown.": "변경 사항이 길어 앞부분만 표시됩니다.",
   "The editor that Open in editor uses": "‘편집기에서 열기’에 사용할 편집기",
   "The file checkpoint is still being saved. Only the conversation will be undone.":
@@ -1360,6 +1365,8 @@ export default {
   "Use an uppercase key variable, such as CUSTOM_API_KEY.": "CUSTOM_API_KEY와 같이 대문자로 된 키 변수를 사용하세요.",
   "Use folder name": "폴더 이름 사용",
   "Use for new conversations": "새 대화에 사용",
+  "Use HTTPS for a host outside your own network: plain HTTP would send the API key unencrypted.":
+    "내 네트워크 밖의 호스트에는 HTTPS를 사용하세요. HTTP를 사용하면 API 키가 암호화되지 않은 채 전송됩니다.",
   "Use worktree": "워크트리 사용",
   "Use your ChatGPT plan": "ChatGPT 요금제 사용",
   ["Uses api_base, api_key_env, accounts and optional anthropic_api_base. Overrides the endpoint; "
@@ -1444,6 +1451,9 @@ export default {
     "직접 설정한 한도는 유지됩니다. 아래에서 모델별 한도도 설정할 수 있습니다.",
   "Your model. Your files. Room to get things done.": "내 모델과 내 파일로 마음껏 작업하세요.",
   "Your resource's name, as it appears in its endpoint address.": "엔드포인트 주소에 표시되는 리소스 이름입니다.",
+  ["Your shell took too long to start, so Freehand could not read the API keys set there. Save the key "
+    + "in Settings, or remove slow commands from your shell's startup files."]:
+    "셸 시작이 너무 오래 걸려 Freehand가 셸에 설정된 API 키를 읽지 못했습니다. 설정에서 키를 저장하거나 셸 시작 파일에서 느린 명령을 제거하세요.",
   "Your skills": "내 스킬",
   "Zoom in": "확대",
   "Zoom level": "확대/축소 비율",
