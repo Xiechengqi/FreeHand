@@ -1,4 +1,15 @@
 export default {
+  "This connection does not support side questions.": "Koneksi ini tidak mendukung pertanyaan sampingan.",
+  "Stopped after 2 minutes. The answer may be incomplete.":
+    "Dihentikan setelah 2 menit. Jawaban mungkin tidak lengkap.",
+  "The answer was cut off before it finished.": "Jawaban terpotong sebelum selesai.",
+  "The model tried to use a tool instead of answering. Try rephrasing the question.":
+    "Model mencoba menggunakan alat, bukan menjawab. Coba ubah kalimat pertanyaannya.",
+  "No answer was returned.": "Tidak ada jawaban yang diterima.",
+  "Side question": "Pertanyaan sampingan",
+  "Side questions take text only.": "Pertanyaan sampingan hanya menerima teks.",
+  "ask about the current context (separate request, tools disabled)":
+    "tanyakan konteks saat ini (permintaan terpisah, alat dinonaktifkan)",
   "$1 d": "$1 hari",
   "$1 turns · $2–$3 of $4": "$1 giliran · $2–$3 dari $4",
   "Turn $1: $2": "Giliran $1: $2",
@@ -161,7 +172,9 @@ export default {
   "Add “$1”": "Tambah “$1”",
   "Added": "Ditambahkan",
   "Additional folder added": "Folder tambahan ditambahkan",
+  "Additional folder added; file access is off": "Folder tambahan ditambahkan tanpa akses file",
   "Additional folder removed": "Folder tambahan dikeluarkan",
+  "Additional folder removed and file access revoked": "Folder tambahan dihapus dan akses file dicabut",
   "Additional folders": "Folder tambahan",
   "Additional folders…": "Folder tambahan…",
   "Address": "Alamat",
@@ -579,6 +592,9 @@ export default {
   "Feedback added to draft": "Masukan ditambahkan ke draf",
   "Fetch": "Fetch",
   "Fewer providers": "Lebih sedikit penyedia",
+  "File access allowed across this project": "Akses file diizinkan untuk seluruh proyek ini",
+  "File access allowed for this conversation": "Akses file diizinkan untuk percakapan ini",
+  "File access revoked": "Akses file dicabut",
   "File path copied": "Jalur berkas disalin",
   "File preview": "Pratinjau berkas",
   "File preview unavailable. Your selection has not changed.":
@@ -1151,6 +1167,9 @@ export default {
   "Reviewed ones leave this list; All still has them.":
     "Yang sudah ditinjau tidak lagi muncul di daftar ini, tetapi tetap tersedia di Semua.",
   "Rewind": "Putar mundur",
+  "Rewound, but no saved context was found, so the model may still remember some of what came after this message.":
+    "Sudah diputar mundur, tetapi konteks tersimpan tidak ditemukan, jadi model mungkin masih "
+      + "mengingat sebagian isi setelah pesan ini.",
   "Rewound": "Diputar mundur",
   "Room between lines of lists and messages": "Jarak antarbaris dalam daftar dan pesan",
   "Run `gcloud auth application-default login`, and install freehand-ai[vertex].":
@@ -1424,13 +1443,13 @@ export default {
     "Berkas ini berupa berkas biner atau bukan teks UTF-8. Unduh atau buka dengan aplikasi.",
   "This is the folder Freehand was opened in: it stays":
     "Freehand dibuka di folder ini, jadi folder ini tidak dapat dikeluarkan",
-  ["This may increase your costs. Each suggestion sends recent messages to that conversation's model in "
-    + "a separate request, not included in its cost counter. Cancelling cannot undo tokens already billed. "
-    + "Suggestions never send themselves."]:
-    "Biaya Anda mungkin bertambah. Untuk setiap saran, teks percakapan terbaru dikirim ke model "
-      + "percakapan tersebut dalam permintaan terpisah yang tidak masuk dalam hitungan biaya percakapan. "
-      + "Biaya token yang sudah ditagihkan tetap berlaku meski Anda membatalkan permintaan. Saran tidak "
-      + "pernah dikirim secara otomatis.",
+  ["Each suggestion sends the conversation to its model once more, in a separate request not included "
+    + "in its cost counter. Freehand sends it only when the prompt cache should cover most of it, and "
+    + "stops in a conversation where that fails. It can still add some cost. Suggestions never send themselves."]:
+    "Setiap saran mengirim percakapan sekali lagi ke modelnya, dalam permintaan terpisah yang tidak "
+      + "termasuk dalam penghitung biaya. Freehand hanya mengirimnya jika cache prompt diperkirakan mencakup "
+      + "sebagian besar isinya, dan berhenti di percakapan yang gagal melakukannya. Tetap mungkin ada "
+      + "sedikit biaya. Saran tidak pernah terkirim sendiri.",
   "This model inherits connection defaults. Empty output uses the runtime default.":
     "Model ini mewarisi pengaturan bawaan koneksi. Jika kolom output kosong, pengaturan bawaan "
       + "runtime akan digunakan.",
@@ -1477,6 +1496,8 @@ export default {
     "Alat dari server MCP. Model mengaksesnya dari bash dengan freehand mcp.",
   "Trash": "Sampah",
   "Trash is empty.": "Sampah kosong.",
+  "Retry compaction and continue": "Coba kompresi lagi dan lanjutkan",
+  "Your messages are saved. Retrying may incur charges.": "Pesan tersimpan. Mencoba lagi mungkin dikenai biaya.",
   "Try again": "Coba lagi",
   "Turn on the models to list. Until then the picker shows everything the service offers.":
     "Aktifkan model yang ingin ditampilkan dalam daftar. Sebelum itu, pemilih model akan "
@@ -1905,4 +1926,15 @@ export default {
   "Remove worktree?": "Hapus pohon kerja?",
   "Remove skill?": "Hapus keterampilan?",
   "restored": "Dipulihkan",
+  "Ask a side question": "Ajukan pertanyaan sampingan",
+  "Ask about this conversation without interrupting it. The model answers from what it has already seen.":
+    "Tanyakan tentang percakapan ini tanpa menyelanya. Model menjawab dari apa yang sudah dilihatnya.",
+  "Temporary: not saved, and cleared when the page reloads":
+    "Sementara: tidak disimpan, dan dihapus saat halaman dimuat ulang",
+  "ask a side question without interrupting the model": "ajukan pertanyaan sampingan tanpa menyela model",
+  "Add files and more": "Tambahkan file dan lainnya",
+  "Send now": "Kirim sekarang",
+  "Stop the current step and send the waiting messages now":
+    "Hentikan langkah saat ini dan kirim pesan yang menunggu sekarang",
+  "The model has read it already.": "Model sudah membacanya.",
 };

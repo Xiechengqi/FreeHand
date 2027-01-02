@@ -322,8 +322,9 @@ def test_document_layout_and_responsive_chrome(preview, launches, theme):
 @pytest.mark.parametrize('entry', ['link', 'attachment', 'file-browser', 'context-menu'])
 def test_image_file_entry_points_share_popup(preview, launches, entry):
     page, sid, cwd = preview
-    if entry == 'link':
+    if entry in ('link', 'context-menu'):
         page.eval("log.append(sayNode('[Image file](figure.png)'))")
+    if entry == 'link':
         click(page, '[data-file="figure.png"]')
     elif entry == 'attachment':
         page.eval('log.append(userNode({text:' + json.dumps(str(cwd / 'figure.png')) + '}))')
@@ -334,8 +335,8 @@ def test_image_file_entry_points_share_popup(preview, launches, entry):
         page.eval("[...document.querySelectorAll('.file-row .file-name')]"
                   ".find(b => b.textContent === 'figure.png').click()")
     else:
-        page.eval("log.querySelector('img.md-img').dispatchEvent(new MouseEvent('contextmenu', "
-                  "{bubbles:true, cancelable:true}))")
+        page.eval("log.querySelector('.file-open[data-file=\"figure.png\"]')"
+                  ".dispatchEvent(new MouseEvent('contextmenu', {bubbles:true, cancelable:true}))")
         menu_item(page, 'Preview image')
     picture_rect(page)
     assert_fitted(page)
@@ -359,6 +360,50 @@ def test_image_symlink_with_document_name_uses_server_type(preview, launches):
     key(page, 'Escape')
     assert page.eval("Boolean(document.querySelector('.preview-pdf')) && !document.querySelector('.preview-image')")
     assert not launches and not page.exceptions
+
+
+@pytest.mark.parametrize('desktop', [False, True])
+def test_copy_image_from_conversation_without_opening_preview(client, chrome_page, desktop):
+    if desktop:
+        chrome_page.call('Page.addScriptToEvaluateOnNewDocument', {
+            'source': "window.freehandDesktop = {platform:'darwin'}"})
+    page, _, cwd = load_preview(client, chrome_page)
+    page.wait_for("Boolean(log.querySelector('img.md-img')?.naturalWidth)")
+    attach_images(page, [(640, 360, 'wide.png')])
+    page.eval("""add(userNode({text:'Attachment', pics:[view.images[0].url]}));
+      window.copies = [];
+      navigator.clipboard.write = async ([item]) => {
+        const bitmap = await createImageBitmap(await item.getType('image/png'));
+        copies.push([bitmap.width, bitmap.height]); bitmap.close();
+      };
+      log.querySelector('.pics img').decode()""")
+
+    def right_click(selector):
+        return page.eval(f"document.querySelector('{selector}').dispatchEvent(new MouseEvent('contextmenu', "
+                         "{bubbles:true, cancelable:true, clientX:400, clientY:300}))")
+
+    assert not right_click('img.md-img')
+    page.wait_for("Boolean(document.querySelector('.pop'))")
+    menu = page.eval("[...document.querySelectorAll('.pop button')].map(b => b.textContent)")
+    assert menu[0] == 'Copy image' and 'Preview image' not in menu and 'Copy path' in menu
+    menu_item(page, 'Copy image')
+    page.wait_for('copies.length === 1')
+    assert page.eval('copies') == [[1, 1]]
+    # A reply can still show the original pixels after the underlying file has gone away.
+    (cwd / 'figure.png').unlink()
+    assert not right_click('img.md-img')
+    menu_item(page, 'Copy image')
+    page.wait_for('copies.length === 2')
+    for i, selector in enumerate(['.pics img', '.image-preview img'], 3):
+        if desktop:
+            assert not right_click(selector)
+            menu_item(page, 'Copy image')
+            page.wait_for(f'copies.length === {i}')
+            assert page.eval('copies.at(-1)') == [640, 360]
+        else:
+            assert right_click(selector), 'Keep the browser image menu'
+    assert page.eval("!dialog.open && !document.querySelector('.pop') && view.images.length === 1")
+    assert not page.exceptions
 
 
 def test_desktop_picture_menu_distinguishes_files_from_attachments(client, chrome_page, launches):

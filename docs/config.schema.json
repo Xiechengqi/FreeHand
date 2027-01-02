@@ -84,7 +84,7 @@
       "type": "boolean", "default": true
     },
     "next_question": {
-      "description": "Suggest a follow-up question in web and desktop with an extra model call.",
+      "description": "Suggest your next message with an extra model call, when the prompt cache should cover most of it.",
       "type": "boolean", "default": false
     },
     "status_line": {

@@ -1,4 +1,13 @@
 export default {
+  "This connection does not support side questions.": "この接続では補足の質問を利用できません。",
+  "Stopped after 2 minutes. The answer may be incomplete.": "2 分経過したため停止しました。回答が不完全な可能性があります。",
+  "The answer was cut off before it finished.": "回答が途中で途切れました。",
+  "The model tried to use a tool instead of answering. Try rephrasing the question.":
+    "モデルが回答せずにツールを使おうとしました。質問の表現を変えてお試しください。",
+  "No answer was returned.": "回答が返されませんでした。",
+  "Side question": "ちょっと質問",
+  "Side questions take text only.": "質問にはテキストのみ入力できます。",
+  "ask about the current context (separate request, tools disabled)": "現在のコンテキストについて質問する（別のリクエスト、ツール無効）",
   "$1 d": "$1日",
   "$1 turns · $2–$3 of $4": "$1 ターン · 全 $4 ターン中 $2–$3",
   "Turn $1: $2": "ターン $1：$2",
@@ -145,7 +154,9 @@ export default {
   "Add “$1”": "「$1」を追加",
   "Added": "追加済み",
   "Additional folder added": "追加フォルダーを登録しました",
+  "Additional folder added; file access is off": "追加フォルダーを登録しました。ファイルへのアクセスは無効です",
   "Additional folder removed": "追加フォルダーを取り除きました",
+  "Additional folder removed and file access revoked": "追加フォルダーを削除し、ファイルへのアクセス許可を取り消しました",
   "Additional folders": "追加フォルダー",
   "Additional folders…": "追加フォルダー…",
   "Address": "アドレス",
@@ -522,6 +533,9 @@ export default {
   "Feedback added to draft": "フィードバックを下書きに追加しました",
   "Fetch": "フェッチ",
   "Fewer providers": "表示するプロバイダーを減らす",
+  "File access allowed across this project": "このプロジェクト全体でファイルへのアクセスを許可しました",
+  "File access allowed for this conversation": "この会話でファイルへのアクセスを許可しました",
+  "File access revoked": "ファイルへのアクセス許可を取り消しました",
   "File path copied": "ファイルパスをコピーしました",
   "File preview": "ファイルのプレビュー",
   "File preview unavailable. Your selection has not changed.": "ファイルをプレビューできません。選択内容は変更されていません。",
@@ -1048,6 +1062,8 @@ export default {
   "Review feedback": "レビューのフィードバック",
   "Reviewed ones leave this list; All still has them.": "確認済みの項目はこのリストから消えますが、「すべて」には引き続き表示されます。",
   "Rewind": "巻き戻す",
+  "Rewound, but no saved context was found, so the model may still remember some of what came after this message.":
+    "巻き戻しましたが、保存されたコンテキストが見つからなかったため、このメッセージより後の内容の一部をモデルが覚えている可能性があります。",
   "Rewound": "巻き戻しました",
   "Room between lines of lists and messages": "リストやメッセージの行間",
   "Run `gcloud auth application-default login`, and install freehand-ai[vertex].":
@@ -1289,11 +1305,11 @@ export default {
   "This is a binary file or not UTF-8 text. Download it or open it with an app instead.":
     "このファイルはバイナリファイルか、UTF-8 以外のテキストです。ダウンロードするか、アプリで開いてください。",
   "This is the folder Freehand was opened in: it stays": "Freehand を開いたときのフォルダーのため、取り除けません",
-  ["This may increase your costs. Each suggestion sends recent messages to that conversation's model in "
-    + "a separate request, not included in its cost counter. Cancelling cannot undo tokens already billed. "
-    + "Suggestions never send themselves."]:
-    "料金が増える場合があります。候補を生成するたびに、直近の会話のテキストがその会話のモデルに別のリクエストとして送信されます。その料金は会話の料金カウンターには含まれません。キャンセルしても、すでに課金"
-      + "されたトークンの料金は取り消せません。候補が自動で送信されることはありません。",
+  ["Each suggestion sends the conversation to its model once more, in a separate request not included "
+    + "in its cost counter. Freehand sends it only when the prompt cache should cover most of it, and "
+    + "stops in a conversation where that fails. It can still add some cost. Suggestions never send themselves."]:
+    "提案のたびに、会話をもう一度そのモデルへ送信します。これは別のリクエストで、会話の費用表示には含まれません。Freehand "
+      + "は、プロンプトキャッシュで大部分をまかなえる見込みがあるときだけ送信し、まかなえなかった会話では提案を止めます。それでも多少の費用がかかることがあります。提案が自動で送信されることはありません。",
   "This model inherits connection defaults. Empty output uses the runtime default.":
     "このモデルは接続のデフォルト設定を継承します。出力欄が空の場合は、ランタイムのデフォルト値が使われます。",
   "This month": "今月",
@@ -1328,6 +1344,8 @@ export default {
     "MCP サーバーが提供するツールです。モデルは bash から freehand mcp を使ってアクセスします。",
   "Trash": "ゴミ箱",
   "Trash is empty.": "ゴミ箱は空です。",
+  "Retry compaction and continue": "圧縮を再試行して続行",
+  "Your messages are saved. Retrying may incur charges.": "メッセージは保存済みです。再試行には料金が発生する場合があります。",
   "Try again": "再試行",
   "Turn on the models to list. Until then the picker shows everything the service offers.":
     "一覧に表示するモデルをオンにしてください。それまでは、モデル選択欄にサービスが提供するすべてのモデルが表示されます。",
@@ -1712,4 +1730,13 @@ export default {
   "Remove worktree?": "ワークツリーを削除しますか？",
   "Remove skill?": "スキルを削除しますか？",
   "restored": "復元しました",
+  "Ask a side question": "補足の質問をする",
+  "Ask about this conversation without interrupting it. The model answers from what it has already seen.":
+    "会話を中断せずに、その内容について質問できます。モデルはすでに見た内容をもとに回答します。",
+  "Temporary: not saved, and cleared when the page reloads": "一時的な会話です。保存されず、ページを再読み込みすると消えます",
+  "ask a side question without interrupting the model": "モデルを中断せずに補足の質問をする",
+  "Add files and more": "ファイルなどを追加",
+  "Send now": "今すぐ送信",
+  "Stop the current step and send the waiting messages now": "現在のステップを停止し、送信待ちのメッセージを今すぐ送信",
+  "The model has read it already.": "モデルはすでにこのメッセージを読みました。",
 };

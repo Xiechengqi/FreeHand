@@ -365,6 +365,8 @@ def test_split_and_rolling_summary(tmp_path, capped):
 @pytest.mark.parametrize("bad", ["empty", "incomplete", "refusal", "tool", "large", "error", "cancel"])
 def test_failed_summary_keeps_original_context_and_settings(tmp_path, bad):
     a, mod = agent(tmp_path)
+    events = []
+    a.observer = lambda kind, data: events.append((kind, data))
     original = copy.deepcopy(a.items)
     original_cfg, original_prompt = a.cfg, a.prompt
     a.meta["last_context_tokens"] = 5000
@@ -385,6 +387,11 @@ def test_failed_summary_keeps_original_context_and_settings(tmp_path, bad):
             a.compact_context()
     else:
         assert not a.compact_context()
+    reason = {"empty": "empty summary", "incomplete": "before finishing", "refusal": "declined",
+              "tool": "no tool was run"}.get(bad)
+    if reason:
+        errors = [data["error"] for kind, data in events if kind == "compaction_failed"]
+        assert len(errors) == 1 and reason in errors[0]
     assert a.items == original and transcript(a.h) == original
     assert a.cfg is original_cfg and a.prompt == original_prompt
     assert a.meta["last_context_tokens"] == 5000
@@ -439,6 +446,63 @@ def test_overflow_summarizes_once_then_retries(tmp_path, error):
     a.call_model = respond
     assert a.run_turn(interactive=True) == ("replied", "finished")
     assert seen == [False, True, False]
+
+# Wording each service uses for a request that no longer fits, as listed in pi-mono's packages/ai/src/utils/overflow.ts,
+# where the rest of this detection comes from. Without a match the turn ends as a plain error: no fallback summary.
+OVERFLOW_WORDING = {
+    "bedrock": '{"message":"Input is too long for requested model."}',
+    "qwen": '{"error":{"code":"invalid_parameter_error","message":"Range of input length should be [1, 129024]"}}',
+    "zhipu-cn": '{"error":{"code":"1261","message":"Prompt exceeds max length"}}',
+    "copilot": "prompt token count of 140000 exceeds the limit of 128000",
+    "openrouter-poolside": "Input length 300000 exceeds the maximum allowed input length of 262144 tokens.",
+    "together": "The input (300000 tokens) is longer than the model's context length (131072 tokens).",
+    "lm-studio": "The number of tokens to keep from the initial prompt is greater than the context length.",
+    "ds4": "Prompt has 140,000 tokens, but the configured context size is 131,072 tokens",
+}
+
+
+@pytest.mark.parametrize("service", sorted(OVERFLOW_WORDING))
+def test_each_services_overflow_wording_gets_the_fallback_summary(tmp_path, service):
+    a, mod = agent(tmp_path, compaction={"enabled": False})
+    seen = []
+    def respond():
+        seen.append(a._compacting)
+        if len(seen) == 1:
+            raise mod.ModelError(400, OVERFLOW_WORDING[service])
+        return {"status": "completed", "output": [say("checkpoint" if a._compacting else "finished")],
+                "usage": {"input_tokens": 100, "output_tokens": 20}}
+    a.call_model = respond
+    assert a.run_turn(interactive=True) == ("replied", "finished")
+    assert seen == [False, True, False]
+
+
+def test_output_token_limit_keeps_the_original_error_without_summarizing(tmp_path):
+    detail = "output token count of 8192 exceeds the limit of 4096"
+    server = FakeChat([("error", 400, {"error": {"message": detail}})] * 3)
+    try:
+        a, _ = agent(tmp_path, server.url, providers.CHAT, max_output_tokens=8192, compaction={"enabled": False})
+        original = copy.deepcopy(a.items)
+        status, message = a.run_turn(interactive=True)
+        assert len(server.requests) == 1
+        assert status == "error" and detail in message
+        assert a.items == transcript(a.h) == original
+    finally:
+        server.close()
+
+
+@pytest.mark.parametrize("detail", [
+    "The requested output is longer than the model's context length.",
+    "max_output_tokens is greater than the context length",
+    "Requested 8192 output tokens, but the configured context size is 4096 tokens",
+])
+def test_output_limits_do_not_trigger_compaction(detail):
+    assert not c.overflow(providers.HTTPStatusError(400, detail))
+
+
+def test_throttling_that_mentions_tokens_is_not_an_overflow():
+    # Bedrock words throttling as "Too many tokens"; a summary would not help and a retry might.
+    assert not c.overflow(providers.HTTPStatusError(400, "ThrottlingException: Too many tokens, please wait "
+                                                         "before trying again."))
 
 
 def test_overflow_recovery_is_bounded_even_when_new_context_is_still_too_large(tmp_path):
@@ -713,3 +777,40 @@ def test_context_stop_recovers_from_the_accepted_input(tmp_path, last):
         assert transcript(a.h) == expected
         resumed = mod.Agent(a.h)
         assert resumed.start() and resumed.items == expected and not resumed.edited_pending
+
+
+@pytest.mark.parametrize('succeeds', [True, False])
+def test_retry_compaction_after_restart_does_not_resend_or_repeat_failed_summary(tmp_path, succeeds):
+    a, mod = agent(tmp_path, compaction={'threshold_tokens': 500000})
+    calls = []
+
+    def respond():
+        calls.append(a._compacting)
+        if len(calls) == 1:
+            raise mod.ModelError(400, 'prompt is too long')
+        if a._compacting and (len(calls) == 2 or not succeeds):
+            return {'status': 'completed', 'output': []}
+        return {'status': 'completed', 'output': [say('checkpoint' if a._compacting else 'finished')]}
+
+    a.call_model = respond
+    assert a.submit('original question')[0] == 'context_full'
+    assert calls == [False, True]
+    original = copy.deepcopy(a.items)
+    retry = mod.Resume(a.meta['turn'])
+    a = mod.Agent(a.h)
+    a.start()
+    a.call_model = respond
+    assert a.can_resume(retry.turn)
+    status, _ = a.submit(retry)
+    if succeeds:
+        assert status == 'replied' and calls == [False, True, True, False]
+        assert sum('original question' in str(item) for item in a.items) == 1
+    else:
+        assert status == 'context_full' and calls == [False, True, True]
+        assert a.items == original == transcript(a.h)
+        assert a.can_resume(a.meta['turn'])
+    with pytest.raises(ValueError, match='no longer current'):
+        a.submit(retry)
+    records = [json.loads(line) for line in (a.log_dir / 'journal.jsonl').read_text().splitlines()]
+    assert len([r for r in records if r['kind'] == 'user']) == 1
+    assert sum(r['kind'] == 'turn_end' and r['status'] == 'context_full' for r in records) == (1 if succeeds else 2)

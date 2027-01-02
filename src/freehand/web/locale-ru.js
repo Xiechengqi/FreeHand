@@ -1,4 +1,14 @@
 export default {
+  "This connection does not support side questions.": "Это подключение не поддерживает побочные вопросы.",
+  "Stopped after 2 minutes. The answer may be incomplete.": "Остановлено через 2 минуты. Ответ может быть неполным.",
+  "The answer was cut off before it finished.": "Ответ оборвался, не закончившись.",
+  "The model tried to use a tool instead of answering. Try rephrasing the question.":
+    "Вместо ответа модель попыталась использовать инструмент. Попробуйте переформулировать вопрос.",
+  "No answer was returned.": "Ответ не получен.",
+  "Side question": "Попутный вопрос",
+  "Side questions take text only.": "Попутный вопрос может содержать только текст.",
+  "ask about the current context (separate request, tools disabled)":
+    "спросить о текущем контексте (отдельный запрос, инструменты отключены)",
   "$1 d": "$1 дн.",
   "$1 turns · $2–$3 of $4": "Ходов: $1 · $2–$3 из $4",
   "Turn $1: $2": "Ход $1: $2",
@@ -159,7 +169,9 @@ export default {
   "Add “$1”": "Добавить «$1»",
   "Added": "Добавлено",
   "Additional folder added": "Дополнительная папка добавлена",
+  "Additional folder added; file access is off": "Добавлена дополнительная папка без доступа к файлам",
   "Additional folder removed": "Дополнительная папка убрана",
+  "Additional folder removed and file access revoked": "Дополнительная папка удалена, доступ к файлам отозван",
   "Additional folders": "Дополнительные папки",
   "Additional folders…": "Дополнительные папки…",
   "Address": "Адрес",
@@ -585,6 +597,9 @@ export default {
   "Feedback added to draft": "Отзыв добавлен в черновик",
   "Fetch": "Получить изменения (fetch)",
   "Fewer providers": "Меньше провайдеров",
+  "File access allowed across this project": "Доступ к файлам разрешён для всего проекта",
+  "File access allowed for this conversation": "Доступ к файлам разрешён для этого разговора",
+  "File access revoked": "Доступ к файлам отозван",
   "File path copied": "Путь к файлу скопирован",
   "File preview": "Просмотр файла",
   "File preview unavailable. Your selection has not changed.": "Предпросмотр файла недоступен. Ваш выбор не изменился.",
@@ -1159,6 +1174,9 @@ export default {
   "Reviewed ones leave this list; All still has them.":
     "Просмотренные элементы исчезают из этого списка, но остаются в разделе «Все».",
   "Rewind": "Откатить",
+  "Rewound, but no saved context was found, so the model may still remember some of what came after this message.":
+    "Откат выполнен, но сохранённый контекст не найден, поэтому модель может помнить часть "
+      + "того, что было после этого сообщения.",
   "Rewound": "Откат выполнен",
   "Room between lines of lists and messages": "Межстрочный интервал в списках и сообщениях",
   "Run `gcloud auth application-default login`, and install freehand-ai[vertex].":
@@ -1428,12 +1446,13 @@ export default {
   "This is a binary file or not UTF-8 text. Download it or open it with an app instead.":
     "Это двоичный файл или текст не в кодировке UTF-8. Скачайте файл или откройте его в приложении.",
   "This is the folder Freehand was opened in: it stays": "В этой папке был открыт Freehand, поэтому убрать её нельзя",
-  ["This may increase your costs. Each suggestion sends recent messages to that conversation's model in "
-    + "a separate request, not included in its cost counter. Cancelling cannot undo tokens already billed. "
-    + "Suggestions never send themselves."]:
-    "Расходы могут увеличиться. Для каждой подсказки последние сообщения беседы отправляются её модели "
-      + "отдельным запросом. Его стоимость не учитывается в счётчике расходов беседы. Отмена не приведёт к "
-      + "возврату платы за уже учтённые токены. Подсказки никогда не отправляются автоматически.",
+  ["Each suggestion sends the conversation to its model once more, in a separate request not included "
+    + "in its cost counter. Freehand sends it only when the prompt cache should cover most of it, and "
+    + "stops in a conversation where that fails. It can still add some cost. Suggestions never send themselves."]:
+    "Для каждой подсказки разговор ещё раз отправляется его модели отдельным запросом, который не входит "
+      + "в счётчик расходов. Freehand отправляет его, только если кэш запросов должен покрыть большую часть, "
+      + "и прекращает подсказки в разговоре, где этого не произошло. Небольшие расходы всё же возможны. "
+      + "Подсказки никогда не отправляются сами.",
   "This model inherits connection defaults. Empty output uses the runtime default.":
     "Эта модель наследует настройки подключения по умолчанию. Если лимит вывода не задан, "
       + "используется значение по умолчанию для среды выполнения.",
@@ -1477,6 +1496,8 @@ export default {
     "Инструменты MCP-серверов. Модель обращается к ним из bash с помощью команды freehand mcp.",
   "Trash": "Корзина",
   "Trash is empty.": "Корзина пуста.",
+  "Retry compaction and continue": "Повторить сжатие и продолжить",
+  "Your messages are saved. Retrying may incur charges.": "Сообщения сохранены. Повторная попытка может быть платной.",
   "Try again": "Повторить",
   "Turn on the models to list. Until then the picker shows everything the service offers.":
     "Включите модели, которые нужно показывать в списке. До этого в меню выбора будут видны все "
@@ -1898,4 +1919,15 @@ export default {
   "Remove worktree?": "Удалить рабочее дерево?",
   "Remove skill?": "Удалить навык?",
   "restored": "Восстановлено",
+  "Ask a side question": "Задать побочный вопрос",
+  "Ask about this conversation without interrupting it. The model answers from what it has already seen.":
+    "Спросите об этом разговоре, не прерывая его. Модель отвечает на основе того, что уже видела.",
+  "Temporary: not saved, and cleared when the page reloads":
+    "Временно: не сохраняется и исчезает при перезагрузке страницы",
+  "ask a side question without interrupting the model": "задать побочный вопрос, не прерывая модель",
+  "Add files and more": "Добавить файлы и другое",
+  "Send now": "Отправить сейчас",
+  "Stop the current step and send the waiting messages now":
+    "Остановить текущий шаг и сразу отправить ожидающие сообщения",
+  "The model has read it already.": "Модель уже прочитала это сообщение.",
 };

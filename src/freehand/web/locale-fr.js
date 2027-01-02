@@ -1,4 +1,15 @@
 export default {
+  "This connection does not support side questions.": "Cette connexion ne prend pas en charge les questions annexes.",
+  "Stopped after 2 minutes. The answer may be incomplete.":
+    "Arrêt après 2 minutes. La réponse est peut-être incomplète.",
+  "The answer was cut off before it finished.": "La réponse a été coupée avant la fin.",
+  "The model tried to use a tool instead of answering. Try rephrasing the question.":
+    "Le modèle a essayé d’utiliser un outil au lieu de répondre. Essayez de reformuler la question.",
+  "No answer was returned.": "Aucune réponse n’a été renvoyée.",
+  "Side question": "Question en aparté",
+  "Side questions take text only.": "Les questions en aparté acceptent uniquement du texte.",
+  "ask about the current context (separate request, tools disabled)":
+    "poser une question sur le contexte actuel (requête distincte, outils désactivés)",
   "$1 d": "$1 j",
   "$1 turns · $2–$3 of $4": "$1 tours · $2–$3 sur $4",
   "Turn $1: $2": "Tour $1 : $2",
@@ -164,7 +175,9 @@ export default {
   "Add “$1”": "Ajouter « $1 »",
   "Added": "Ajout effectué",
   "Additional folder added": "Dossier supplémentaire ajouté",
+  "Additional folder added; file access is off": "Dossier supplémentaire ajouté sans accès aux fichiers",
   "Additional folder removed": "Dossier supplémentaire retiré",
+  "Additional folder removed and file access revoked": "Dossier supplémentaire retiré et accès aux fichiers révoqué",
   "Additional folders": "Dossiers supplémentaires",
   "Additional folders…": "Dossiers supplémentaires…",
   "Address": "Adresse",
@@ -601,6 +614,9 @@ export default {
   "Feedback added to draft": "Commentaires ajoutés au brouillon",
   "Fetch": "Récupérer",
   "Fewer providers": "Moins de fournisseurs",
+  "File access allowed across this project": "Accès aux fichiers autorisé pour tout le projet",
+  "File access allowed for this conversation": "Accès aux fichiers autorisé pour cette conversation",
+  "File access revoked": "Accès aux fichiers révoqué",
   "File path copied": "Chemin du fichier copié",
   "File preview": "Aperçu du fichier",
   "File preview unavailable. Your selection has not changed.":
@@ -1187,6 +1203,9 @@ export default {
   "Reviewed ones leave this list; All still has them.":
     "Les éléments examinés disparaissent de cette liste, mais restent visibles dans « Tout ».",
   "Rewind": "Revenir en arrière",
+  "Rewound, but no saved context was found, so the model may still remember some of what came after this message.":
+    "Retour effectué, mais aucun contexte enregistré n’a été trouvé : le modèle peut encore se "
+      + "souvenir d’une partie de ce qui a suivi ce message.",
   "Rewound": "Retour en arrière effectué",
   "Room between lines of lists and messages": "Interligne des listes et des messages",
   "Run `gcloud auth application-default login`, and install freehand-ai[vertex].":
@@ -1470,13 +1489,13 @@ export default {
       + "ouvrez-le avec une application.",
   "This is the folder Freehand was opened in: it stays":
     "C’est le dossier dans lequel Freehand a été ouvert : il est conservé",
-  ["This may increase your costs. Each suggestion sends recent messages to that conversation's model in "
-    + "a separate request, not included in its cost counter. Cancelling cannot undo tokens already billed. "
-    + "Suggestions never send themselves."]:
-    "Cette option peut augmenter vos coûts. Pour chaque suggestion, le texte récent de la conversation "
-      + "est envoyé au modèle de la conversation concernée dans une requête distincte, non comptabilisée "
-      + "dans son compteur de coûts. Une annulation ne rembourse pas les tokens déjà facturés. Les "
-      + "suggestions ne sont jamais envoyées automatiquement.",
+  ["Each suggestion sends the conversation to its model once more, in a separate request not included "
+    + "in its cost counter. Freehand sends it only when the prompt cache should cover most of it, and "
+    + "stops in a conversation where that fails. It can still add some cost. Suggestions never send themselves."]:
+    "Chaque suggestion envoie la conversation une fois de plus à son modèle, dans une requête distincte "
+      + "qui n’est pas comptée dans son coût affiché. Freehand ne l’envoie que si le cache de prompts doit "
+      + "en couvrir l’essentiel, et s’arrête dans une conversation où ce n’est pas le cas. Cela peut tout de "
+      + "même entraîner un léger coût. Les suggestions ne s’envoient jamais d’elles-mêmes.",
   "This model inherits connection defaults. Empty output uses the runtime default.":
     "Ce modèle hérite des paramètres par défaut de la connexion. Si le champ de sortie est vide, la "
       + "valeur par défaut de l’environnement d’exécution s’applique.",
@@ -1522,6 +1541,8 @@ export default {
     "Outils fournis par les serveurs MCP. Le modèle y accède depuis bash avec freehand mcp.",
   "Trash": "Corbeille",
   "Trash is empty.": "La corbeille est vide.",
+  "Retry compaction and continue": "Réessayer de résumer et continuer",
+  "Your messages are saved. Retrying may incur charges.": "Messages enregistrés. Un nouvel essai peut être facturé.",
   "Try again": "Réessayer",
   "Turn on the models to list. Until then the picker shows everything the service offers.":
     "Activez les modèles à afficher. D’ici là, le sélecteur affiche tous les modèles proposés par le service.",
@@ -1957,4 +1978,16 @@ export default {
   "Remove worktree?": "Supprimer l’arbre de travail ?",
   "Remove skill?": "Supprimer la compétence ?",
   "restored": "Restauration effectuée",
+  "Ask a side question": "Poser une question annexe",
+  "Ask about this conversation without interrupting it. The model answers from what it has already seen.":
+    "Posez une question sur cette conversation sans l’interrompre. Le modèle répond à partir de ce qu’il "
+      + "a déjà vu.",
+  "Temporary: not saved, and cleared when the page reloads":
+    "Temporaire : non enregistré, et effacé au rechargement de la page",
+  "ask a side question without interrupting the model": "poser une question annexe sans interrompre le modèle",
+  "Add files and more": "Ajouter des fichiers et plus",
+  "Send now": "Envoyer maintenant",
+  "Stop the current step and send the waiting messages now":
+    "Arrêter l’étape en cours et envoyer maintenant les messages en attente",
+  "The model has read it already.": "Le modèle l’a déjà lu.",
 };

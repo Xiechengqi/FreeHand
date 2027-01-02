@@ -2,6 +2,21 @@
 (() => {
   // Canonical English keys and Simplified Chinese. Keep the other packs in sync with scripts/web_locales.py.
   const zh = {
+    "This connection does not support side questions.": "此连接不支持顺便提问。",
+    "Stopped after 2 minutes. The answer may be incomplete.": "2 分钟后已停止，回答可能不完整。",
+    "The answer was cut off before it finished.": "回答尚未完成就被截断。",
+    "The model tried to use a tool instead of answering. Try rephrasing the question.": "模型没有回答，而是试图调用工具。请换个问法再试。",
+    "No answer was returned.": "没有返回回答。",
+    "Add files and more": "添加文件和更多",
+    "Temporary: not saved, and cleared when the page reloads": "临时对话：不会保存，刷新页面后清空",
+    "Ask a side question": "顺便问一下",
+    ["Ask about this conversation without interrupting it. The model answers from what it "
+      + "has already seen."]:
+      "在不打断当前任务的情况下，问问关于这个对话的事。模型只根据它已经看到的内容回答。",
+    "ask a side question without interrupting the model": "顺便问一句，不打断模型",
+    "Side question": "顺便问一下",
+    "Side questions take text only.": "只能输入文字，不能添加附件。",
+    "ask about the current context (separate request, tools disabled)": "根据当前上下文提问（单独请求，禁用工具）",
     "$1 d": "$1 天",
     "$1 turns · $2–$3 of $4": "$1 轮 · 第 $2–$3 轮，共 $4 轮",
     "Turn $1: $2": "第 $1 轮：$2",
@@ -140,7 +155,9 @@
     "Add “$1”": "添加“$1”",
     "Added": "新增",
     "Additional folder added": "已添加额外文件夹",
+    "Additional folder added; file access is off": "已添加额外文件夹，未授予文件访问权限",
     "Additional folder removed": "已移除额外文件夹",
+    "Additional folder removed and file access revoked": "已移除额外文件夹并撤销文件访问权限",
     "Additional folders": "额外文件夹",
     "Additional folders…": "额外文件夹…",
     "Address": "地址",
@@ -496,6 +513,9 @@
     "Feedback added to draft": "反馈已加入草稿",
     "Fetch": "获取",
     "Fewer providers": "收起服务商",
+    "File access allowed across this project": "已允许本项目的所有对话访问文件",
+    "File access allowed for this conversation": "已允许当前对话访问文件",
+    "File access revoked": "已撤销文件访问权限",
     "File path copied": "已复制文件路径",
     "File preview": "文件预览",
     "File preview unavailable. Your selection has not changed.": "暂时无法预览文件改动，已保留你的回退选项。",
@@ -1002,6 +1022,8 @@
     "Review feedback": "评审反馈",
     "Reviewed ones leave this list; All still has them.": "标为已查看后会离开这个列表，“全部”里仍然能找到。",
     "Rewind": "回退",
+    "Rewound, but no saved context was found, so the model may still remember some of what came after this message.":
+      "已回退，但没找到当时的存档，模型可能还记得这条消息之后的部分内容。",
     "Rewound": "已回退",
     "Room between lines of lists and messages": "列表与消息的行距",
     "Run `gcloud auth application-default login`, and install freehand-ai[vertex].":
@@ -1234,10 +1256,11 @@
     "This is a binary file or not UTF-8 text. Download it or open it with an app instead.":
       "此文件是二进制文件或不是 UTF-8 文本，可以下载后查看。",
     "This is the folder Freehand was opened in: it stays": "这是 Freehand 启动时所在的文件夹，会一直保留",
-    ["This may increase your costs. Each suggestion sends recent messages to that conversation's model in "
-      + "a separate request, not included in its cost counter. Cancelling cannot undo tokens already billed. "
-      + "Suggestions never send themselves."]:
-      "这可能会增加您的费用。每条建议会通过独立请求，将近期对话文字发给对应会话所用的模型，不计入会话内的费用统计。取消无法撤销已计费的 tokens。建议绝不会自动发送。",
+    ["Each suggestion sends the conversation to its model once more, in a separate request not included "
+      + "in its cost counter. Freehand sends it only when the prompt cache should cover most of it, and "
+      + "stops in a conversation where that fails. It can still add some cost. Suggestions never send themselves."]:
+      "每条建议会把对话再发给对应的模型一次，这是独立请求，不计入会话内的费用统计。只有预计大部分内容能用上提示缓存时，Freehand "
+        + "才会发送；如果某个对话没用上缓存，就不再为它生成建议。仍可能产生少量费用。建议绝不会自动发送。",
     "This model inherits connection defaults. Empty output uses the runtime default.": "此模型沿用连接默认限额，输出上限留空时使用运行时默认值。",
     "This month": "本月",
     ["This replaces the entire file with the version from before your last message. Any later manual "
@@ -1268,6 +1291,8 @@
       "来自 MCP 服务器的工具。模型通过 bash 中的 freehand mcp 使用它们。",
     "Trash": "废纸篓",
     "Trash is empty.": "废纸篓为空。",
+    "Retry compaction and continue": "重试压缩并继续",
+    "Your messages are saved. Retrying may incur charges.": "消息已保存。重试可能产生费用。",
     "Try again": "重试",
     "Turn on the models to list. Until then the picker shows everything the service offers.":
       "打开要列出的模型。在此之前选择器仍显示服务提供的全部模型。",
@@ -1497,6 +1522,9 @@
     "Show less": "收起",
     "Collapse": "收起",
     "Take back": "撤回",
+    "Send now": "立即发送",
+    "Stop the current step and send the waiting messages now": "停止当前步骤，并立即发送等待中的消息",
+    "The model has read it already.": "模型已经读过这条消息了。",
     "$1 more": "还有 $1 条",
     "Back to the question, before the model reads it": "在模型读取前返回问题",
     "Back into the input, before the model reads it": "在模型读取前撤回到输入框",

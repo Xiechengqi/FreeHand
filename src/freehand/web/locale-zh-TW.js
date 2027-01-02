@@ -1,4 +1,19 @@
 export default {
+  "This connection does not support side questions.": "此連線不支援順便提問。",
+  "Stopped after 2 minutes. The answer may be incomplete.": "已在 2 分鐘後停止，回答可能不完整。",
+  "The answer was cut off before it finished.": "回答尚未完成就被截斷。",
+  "The model tried to use a tool instead of answering. Try rephrasing the question.": "模型沒有回答，而是試圖使用工具。請換個問法再試。",
+  "No answer was returned.": "沒有傳回回答。",
+  "Add files and more": "新增檔案與更多",
+  "Temporary: not saved, and cleared when the page reloads": "臨時對話：不會儲存，重新整理頁面後清空",
+  "Ask a side question": "順便問一下",
+  ["Ask about this conversation without interrupting it. The model answers from what it "
+    + "has already seen."]:
+    "在不打斷目前工作的情況下，詢問這個對話的相關問題。模型只根據已看過的內容回答。",
+  "ask a side question without interrupting the model": "順便問一句，不打斷模型",
+  "Side question": "順便問一下",
+  "Side questions take text only.": "只接受文字，請先移除附件。",
+  "ask about the current context (separate request, tools disabled)": "根據目前的上下文順便提問（另發請求，停用工具）",
   "$1 d": "$1 天",
   "$1 turns · $2–$3 of $4": "$1 輪 · 第 $2–$3 輪，共 $4 輪",
   "Turn $1: $2": "第 $1 輪：$2",
@@ -142,7 +157,9 @@ export default {
   "Add “$1”": "新增「$1」",
   "Added": "新增",
   "Additional folder added": "已新增額外資料夾",
+  "Additional folder added; file access is off": "已新增額外資料夾，未授予檔案存取權",
   "Additional folder removed": "已移除額外資料夾",
+  "Additional folder removed and file access revoked": "已移除額外資料夾並撤銷檔案存取權",
   "Additional folders": "額外資料夾",
   "Additional folders…": "額外資料夾…",
   "Address": "地址",
@@ -504,6 +521,9 @@ export default {
   "Feedback added to draft": "反饋已加入草稿",
   "Fetch": "取得",
   "Fewer providers": "收起服務商",
+  "File access allowed across this project": "已允許此專案的所有對話存取檔案",
+  "File access allowed for this conversation": "已允許目前對話存取檔案",
+  "File access revoked": "已撤銷檔案存取權",
   "File path copied": "已複製檔案路徑",
   "File preview": "檔案預覽",
   "File preview unavailable. Your selection has not changed.": "暫時無法預覽檔案改動，已保留你的回退選項。",
@@ -1014,6 +1034,8 @@ export default {
   "Review feedback": "評審反饋",
   "Reviewed ones leave this list; All still has them.": "標為已檢視後會離開這個列表，「全部」裡仍然能找到。",
   "Rewind": "回退",
+  "Rewound, but no saved context was found, so the model may still remember some of what came after this message.":
+    "已回退，但找不到當時的存檔，模型可能還記得這則訊息之後的部分內容。",
   "Rewound": "已回退",
   "Room between lines of lists and messages": "列表與訊息的間距",
   "Run `gcloud auth application-default login`, and install freehand-ai[vertex].":
@@ -1250,10 +1272,11 @@ export default {
   "This is a binary file or not UTF-8 text. Download it or open it with an app instead.":
     "此檔案是二進位制檔案或不是 UTF-8 文字，可以下載後檢視。",
   "This is the folder Freehand was opened in: it stays": "這是 Freehand 啟動時所在的資料夾，會一直保留",
-  ["This may increase your costs. Each suggestion sends recent messages to that conversation's model in "
-    + "a separate request, not included in its cost counter. Cancelling cannot undo tokens already billed. "
-    + "Suggestions never send themselves."]:
-    "這可能會增加您的費用。每條建議會透過獨立請求，將近期對話文字發給該對話所用的模型，不計入會話內的費用統計。取消無法撤銷已計費的 tokens。建議絕不會自動傳送。",
+  ["Each suggestion sends the conversation to its model once more, in a separate request not included "
+    + "in its cost counter. Freehand sends it only when the prompt cache should cover most of it, and "
+    + "stops in a conversation where that fails. It can still add some cost. Suggestions never send themselves."]:
+    "每則建議會把對話再傳給對應的模型一次，這是獨立請求，不計入對話內的費用統計。只有預計大部分內容能用上提示快取時，Freehand "
+      + "才會傳送；如果某個對話沒用上快取，就不再為它產生建議。仍可能產生少量費用。建議絕不會自動傳送。",
   "This model inherits connection defaults. Empty output uses the runtime default.": "此模型沿用連線預設限額，輸出上限留空時使用執行時預設值。",
   "This month": "本月",
   ["This replaces the entire file with the version from before your last message. Any later manual "
@@ -1286,6 +1309,8 @@ export default {
     "來自 MCP 伺服器的工具。模型透過 bash 中的 freehand mcp 使用它們。",
   "Trash": "垃圾桶",
   "Trash is empty.": "廢紙簍為空。",
+  "Retry compaction and continue": "重試壓縮並繼續",
+  "Your messages are saved. Retrying may incur charges.": "訊息已儲存。重試可能產生費用。",
   "Try again": "重試",
   "Turn on the models to list. Until then the picker shows everything the service offers.":
     "開啟要列出的模型。在此之前選擇器仍顯示服務提供的全部模型。",
@@ -1656,4 +1681,7 @@ export default {
   "Remove worktree?": "移除工作樹？",
   "Remove skill?": "移除技能？",
   "restored": "已還原",
+  "Send now": "立即傳送",
+  "Stop the current step and send the waiting messages now": "停止目前步驟，並立即傳送等待中的訊息",
+  "The model has read it already.": "模型已經讀過這則訊息。",
 };

@@ -1,4 +1,14 @@
 export default {
+  "This connection does not support side questions.": "Це підключення не підтримує побічних запитань.",
+  "Stopped after 2 minutes. The answer may be incomplete.": "Зупинено через 2 хвилини. Відповідь може бути неповною.",
+  "The answer was cut off before it finished.": "Відповідь обірвалася до завершення.",
+  "The model tried to use a tool instead of answering. Try rephrasing the question.":
+    "Замість відповіді модель спробувала скористатися інструментом. Спробуйте перефразувати запитання.",
+  "No answer was returned.": "Відповідь не отримано.",
+  "Side question": "Побіжне запитання",
+  "Side questions take text only.": "Побіжне запитання може містити лише текст.",
+  "ask about the current context (separate request, tools disabled)":
+    "запитати про поточний контекст (окремий запит, інструменти вимкнено)",
   "$1 d": "$1 дн.",
   "$1 turns · $2–$3 of $4": "Ходів: $1 · $2–$3 з $4",
   "Turn $1: $2": "Хід $1: $2",
@@ -157,7 +167,9 @@ export default {
   "Add “$1”": "Додати «$1»",
   "Added": "Додано",
   "Additional folder added": "Додаткову папку додано",
+  "Additional folder added; file access is off": "Додано додаткову папку без доступу до файлів",
   "Additional folder removed": "Додаткову папку прибрано",
+  "Additional folder removed and file access revoked": "Додаткову папку видалено, доступ до файлів відкликано",
   "Additional folders": "Додаткові папки",
   "Additional folders…": "Додаткові папки…",
   "Address": "Адреса",
@@ -584,6 +596,9 @@ export default {
   "Feedback added to draft": "Відгук додано до чернетки",
   "Fetch": "Отримати зміни (fetch)",
   "Fewer providers": "Менше постачальників",
+  "File access allowed across this project": "Доступ до файлів дозволено для всього проєкту",
+  "File access allowed for this conversation": "Доступ до файлів дозволено для цієї розмови",
+  "File access revoked": "Доступ до файлів відкликано",
   "File path copied": "Шлях до файлу скопійовано",
   "File preview": "Перегляд файлу",
   "File preview unavailable. Your selection has not changed.":
@@ -1161,6 +1176,9 @@ export default {
   "Reviewed ones leave this list; All still has them.":
     "Переглянуті елементи зникають із цього списку, але залишаються в розділі «Усі».",
   "Rewind": "Повернутися назад",
+  "Rewound, but no saved context was found, so the model may still remember some of what came after this message.":
+    "Повернуто назад, але збережений контекст не знайдено, тому модель може пам’ятати частину "
+      + "того, що було після цього повідомлення.",
   "Rewound": "Повернуто до попереднього стану",
   "Room between lines of lists and messages": "Міжрядковий інтервал у списках і повідомленнях",
   "Run `gcloud auth application-default login`, and install freehand-ai[vertex].":
@@ -1430,12 +1448,13 @@ export default {
     "Це двійковий файл або текст у кодуванні, відмінному від UTF-8. Завантажте файл або відкрийте "
       + "його в застосунку.",
   "This is the folder Freehand was opened in: it stays": "У цій папці відкрито Freehand, тому вона залишиться",
-  ["This may increase your costs. Each suggestion sends recent messages to that conversation's model in "
-    + "a separate request, not included in its cost counter. Cancelling cannot undo tokens already billed. "
-    + "Suggestions never send themselves."]:
-    "Це може збільшити ваші витрати. Для кожної пропозиції останній фрагмент розмови надсилається її "
-      + "моделі окремим запитом, який не враховується в лічильнику витрат розмови. Скасування не скасовує "
-      + "вже нарахованої плати за токени. Пропозиції ніколи не надсилаються автоматично.",
+  ["Each suggestion sends the conversation to its model once more, in a separate request not included "
+    + "in its cost counter. Freehand sends it only when the prompt cache should cover most of it, and "
+    + "stops in a conversation where that fails. It can still add some cost. Suggestions never send themselves."]:
+    "Для кожної підказки розмова ще раз надсилається її моделі окремим запитом, який не входить до "
+      + "лічильника витрат. Freehand надсилає його, лише якщо кеш запитів має покрити більшу частину, і "
+      + "припиняє підказки в розмові, де цього не сталося. Невеликі витрати все ж можливі. Підказки ніколи "
+      + "не надсилаються самі.",
   "This model inherits connection defaults. Empty output uses the runtime default.":
     "Ця модель успадковує типові налаштування підключення. Якщо поле виводу порожнє, "
       + "використовується типове значення середовища виконання.",
@@ -1480,6 +1499,8 @@ export default {
     "Інструменти із серверів MCP. Модель отримує до них доступ із bash за допомогою freehand mcp.",
   "Trash": "Кошик",
   "Trash is empty.": "Кошик порожній.",
+  "Retry compaction and continue": "Повторити стиснення й продовжити",
+  "Your messages are saved. Retrying may incur charges.": "Повідомлення збережено. Повторна спроба може бути платною.",
   "Try again": "Спробувати знову",
   "Turn on the models to list. Until then the picker shows everything the service offers.":
     "Увімкніть моделі, які потрібно відображати у списку. Доти у списку вибору будуть усі моделі, "
@@ -1903,4 +1924,15 @@ export default {
   "Remove worktree?": "Видалити робоче дерево?",
   "Remove skill?": "Видалити навичку?",
   "restored": "Відновлено",
+  "Ask a side question": "Поставити побічне запитання",
+  "Ask about this conversation without interrupting it. The model answers from what it has already seen.":
+    "Запитайте про цю розмову, не перериваючи її. Модель відповідає на основі того, що вже бачила.",
+  "Temporary: not saved, and cleared when the page reloads":
+    "Тимчасово: не зберігається і зникає після перезавантаження сторінки",
+  "ask a side question without interrupting the model": "поставити побічне запитання, не перериваючи модель",
+  "Add files and more": "Додати файли та інше",
+  "Send now": "Надіслати зараз",
+  "Stop the current step and send the waiting messages now":
+    "Зупинити поточний крок і негайно надіслати повідомлення, що очікують",
+  "The model has read it already.": "Модель уже прочитала це повідомлення.",
 };

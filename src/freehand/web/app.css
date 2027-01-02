@@ -681,6 +681,10 @@ code.math.display.m-src { display: block; text-align: left; padding: 8px 12px; b
 .receipt .again { flex: none; margin: -2px 0 -2px 4px; padding: 1px 9px; border: 1px solid var(--hair);
                   border-radius: var(--radius-s); background: none; font: inherit; color: var(--soft); cursor: pointer;
                     }
+.receipt.err.compact-retry { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+.receipt.compact-retry .hint { grid-column: 2; color: var(--muted); }
+.receipt.compact-retry .again { grid-column: 2; justify-self: start; max-width: 100%; margin: 0;
+                                white-space: normal; overflow-wrap: anywhere; }
 .receipt .again:hover { background: var(--hover); color: var(--ink); }
 .note.warn { color: var(--amber); white-space: pre-wrap; }
 .note .link { border: 0; background: none; padding: 0; font: inherit; color: var(--muted); cursor: pointer;
@@ -930,6 +934,33 @@ code.math.display.m-src { display: block; text-align: left; padding: 8px 12px; b
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--text-s); color: var(--muted);
   margin-bottom: 14px; }
 .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; }
+/* the composer's + menu: roomier than a context menu, as its rows are looked for and not aimed at */
+.pop.add-menu { width: 256px; padding: 6px; }
+.pop.add-menu button { padding: 8px 10px; border-radius: var(--radius-m); }
+.pop.add-menu .overview-row { gap: 12px; }
+.pop.add-menu .overview-row .i { width: 18px; height: 18px; color: var(--soft); }
+.pop.add-menu .overview-hint { font-family: var(--mono); }
+.pop.add-menu hr { margin: 6px 10px; }
+#attach[aria-expanded="true"] { background: var(--press); color: var(--ink); }
+
+/* side questions: the thread scrolls, the field stays at the bottom */
+#drawer-body:has(> .side-thread) { display: flex; flex-direction: column; padding-bottom: 10px; overflow: hidden; }
+.side-thread { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex;
+  flex-direction: column; gap: 26px; padding-bottom: 20px; }
+.side-empty { margin: auto; max-width: 300px; text-align: center; color: var(--muted); font-size: var(--text-m);
+  line-height: 1.55; }
+.side-asked { margin: 0 0 10px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+.side-answer { overflow-wrap: anywhere; line-height: 1.55; color: var(--muted); }
+.side-answer.say { color: var(--ink); }
+.side-note { margin: 10px 0 0; color: var(--muted); font-size: var(--text-s); overflow-wrap: anywhere; }
+.side-note:empty { display: none; }
+.side-answer-tools { margin: 6px 0 0 -6px; }
+.side-ask { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px 8px 14px;
+  background: var(--raised); border: 1px solid var(--hair); border-radius: var(--radius-l); }
+.side-kept { flex: none; margin: 8px 0 0; text-align: center; color: var(--faint); font-size: var(--text-xs); }
+.side-ask:focus-within { border-color: var(--edge); }
+.side-ask textarea { flex: 1; min-width: 0; padding: 4px 0; border: 0; outline: none; background: none; resize: none;
+  color: var(--ink); font: inherit; line-height: 1.5; }
 /* These grids must fill the drawer. Extend each row into its padding without changing column widths. */
 :is(.items, .data-table) tr { position: relative; }
 :is(.items, .data-table) tr::before, :is(.items, .data-table) tr::after {
@@ -2181,8 +2212,8 @@ dialog:not(.settings):not(.rewind-dialog) .row .btn.danger:hover { background: c
 }
 
 #outbox { max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 7px;
-  padding: 0 6px 0 13px; counter-reset: waiting; }
-#outbox .queued { flex-wrap: nowrap; align-items: flex-start; margin: 0; gap: 12px; counter-increment: waiting;
+  padding: 0 6px 0 13px; counter-reset: waiting; --gap: 12px; --tap: 28px; }
+#outbox .queued { flex-wrap: nowrap; align-items: flex-start; margin: 0; gap: var(--gap); counter-increment: waiting;
   color: var(--ink); font-size: var(--text-l); line-height: 20px; }
 #outbox .queue-lead { display: inline-flex; gap: 7px; height: 28px; align-items: center; flex: none;
   font-weight: 700; font-size: var(--text-m); white-space: nowrap; }
@@ -2209,8 +2240,9 @@ dialog:not(.settings):not(.rewind-dialog) .row .btn.danger:hover { background: c
   height: 28px; flex: none; }
 #outbox .queue-model { display: inline-flex; align-items: center; flex: none; height: 28px; white-space: nowrap;
   color: var(--ink); }
-#outbox .queue-model .name { display: inline-flex; align-items: center; gap: 5px; }
-#outbox .queue-model svg, #outbox .queue-model img { width: 14px; height: 14px; }
+/* A long name is cut before the message is. The title has all of it. */
+#outbox .queue-model .name { display: block; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+#outbox .queue-model :is(svg, img) { width: 14px; height: 14px; margin-right: 5px; vertical-align: -2px; }
 /* Hidden ones take no room, so a long message keeps the whole line. Opening it shows them without a pointer. */
 #outbox .queue-settings { display: inline-flex; flex: none; gap: 10px; }
 #outbox .queue-settings:empty,
@@ -2220,7 +2252,8 @@ dialog:not(.settings):not(.rewind-dialog) .row .btn.danger:hover { background: c
 #outbox .queued:has(details[open]) { flex-wrap: wrap; row-gap: 0; }
 #outbox .queued:has(details[open]) details { order: 2; flex-basis: 100%; }
 #outbox .queued:has(details[open]) .queue-settings { margin-left: auto; }
-#outbox .queued:has(details[open]) .queue-settings:empty + .link { margin-left: auto; }
+#outbox .queued:has(details[open]) .queue-settings:empty + :is(.send-now, .link),
+#outbox .queued:has(details[open]) .send-now[hidden] + .link { margin-left: auto; }
 #outbox .queued:has(details[open]) .queue-lead::after { display: none; }
 /* What folds the list or an open message stays in reach while it scrolls. */
 #outbox .queued:first-child:not(:has(details[open])), #outbox details[open] summary {
@@ -2232,27 +2265,37 @@ dialog:not(.settings):not(.rewind-dialog) .row .btn.danger:hover { background: c
   #outbox .queue-effort svg { transition: transform .15s ease; }
 }
 #outbox .link { flex-shrink: 0; }
+#outbox .send-now { flex: none; height: 28px; padding: 0 10px; border-radius: var(--radius-m);
+  background: var(--fill-strong); color: var(--ink); font-size: var(--text-s); white-space: nowrap; }
+#outbox .send-now:hover:not(:disabled) { background: var(--press); }
+#outbox .send-now:disabled { color: var(--muted); cursor: default; }
 #outbox .pics img { height: 64px; }
 #outbox .queue-more { display: inline-flex; align-items: center; flex: none; gap: 7px; height: 28px;
-  padding: 0 8px 0 12px; border-radius: var(--radius-m); background: var(--fill-strong); color: var(--soft);
+  padding: 0 6px 0 8px; border-radius: var(--radius-m); color: var(--soft);
   font-size: var(--text-s); white-space: nowrap; }
+#outbox .queue-more[aria-expanded=true] { position: relative; justify-content: center; width: var(--tap); padding: 0; }
+/* The arrow has the last column to itself: Take back lines up down the rows. */
+#outbox .queued + .queued .link { margin-right: calc(var(--tap) + var(--gap)); }
 #outbox .queue-more .i { width: 15px; height: 15px; }
 #outbox .queue-more[aria-expanded=true] .i { transform: rotate(180deg); }
 #outbox .link:hover, #outbox .queue-more:hover { color: var(--ink); background: var(--press); }
 #outbox :focus-visible { outline-offset: -2px; }
 @media (max-width: 560px) {
-  #outbox { padding: 0 2px 0 5px; }
-  #outbox .queued { gap: 6px; font-size: var(--text-m); }
+  #outbox { padding: 0 2px 0 5px; --gap: 6px; }
+  #outbox .queued { font-size: var(--text-m); }
   #outbox .queue-lead { gap: 5px; font-size: var(--text-s); }
   #outbox .queue-lead::after { margin-left: 2px; }
-  #outbox .queue-more { padding: 0 5px 0 8px; gap: 3px; }
+  #outbox .queue-more:not([aria-expanded=true]) { padding: 0 3px 0 5px; gap: 3px; }
+  /* The clock says it alone where the button needs the room. */
+  #outbox .queued:has(.send-now:not([hidden])):not(:has(details[open])) .queue-lead span { display: none; }
   /* Beside the model's name nothing of the message would be left. */
   #outbox .queued { flex-wrap: wrap; row-gap: 0; }
   #outbox .queued .queue-settings { order: 1; flex-basis: 100%; }
-  #outbox .queued:has(details[open]) .link { margin-left: auto; }
+  #outbox .queued:has(details[open]) .queue-settings + :is(.send-now, .link) { margin-left: auto; }
 }
 @media (pointer: coarse) {
-  #outbox .link, #outbox .queue-more, #outbox .queue-lead, #outbox .queue-effort { height: 36px; }
+  #outbox { --tap: 36px; }
+  #outbox :is(.link, .send-now, .queue-more, .queue-lead, .queue-effort) { height: 36px; }
   #outbox .link { width: 36px; }
   #outbox .queued + .queued::before { line-height: 36px; }
   #outbox summary { padding: 8px 0; }

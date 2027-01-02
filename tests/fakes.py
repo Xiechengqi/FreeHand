@@ -65,26 +65,39 @@ def stream_events(resp):
     yield {"type": "response.completed", "response": {**resp, "output": []}}
 
 
-def send_sse(handler, events, content_type="text/event-stream"):
+def send_sse(handler, events, content_type="text/event-stream", delay=0.0):
     handler.send_response(200)
     if content_type:                      # the ChatGPT sign-in route sends no Content-Type at all
         handler.send_header("Content-Type", content_type)
     handler.end_headers()
     for ev in events:
-        handler.wfile.write(f"event: {ev['type']}\ndata: {json.dumps(ev)}\n\n".encode())
-    handler.wfile.flush()
+        try:
+            handler.wfile.write(f"event: {ev['type']}\ndata: {json.dumps(ev)}\n\n".encode())
+            handler.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):       # a cancelled stream goes away mid-write
+            return
+        if delay:
+            time.sleep(delay)
 
 
 class FakeResponses:
     """Scripted Responses API: each entry is a list of output items (or a callable returning one) for one request.
-    Streams server-sent events when the request asks for it, otherwise returns one JSON response."""
+    Streams server-sent events when the request asks for it, otherwise returns one JSON response. With *hold*, an
+    Event, the first reply arrives but does not end until the event is set, so a test can act during its turn."""
 
-    def __init__(self, script):
+    def __init__(self, script, stream_delay=0.0, hold=None):
         self.script = list(script)
+        self.stream_delay = stream_delay
         self.requests: list[dict] = []
         self.paths: list[str] = []
         self.headers: list[dict] = []
         srv = self
+
+        def held(events):
+            for event in events:
+                if event["type"] == "response.completed":
+                    hold.wait(60)
+                yield event
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -106,7 +119,8 @@ class FakeResponses:
                         "usage": {"input_tokens": 1000 + k, "input_tokens_details": {"cached_tokens": 900},
                                   "output_tokens": 50, "output_tokens_details": {"reasoning_tokens": 20}}}
                 if body.get("stream"):
-                    send_sse(self, stream_events(resp))
+                    events = stream_events(resp)
+                    send_sse(self, held(events) if hold and not k else events, delay=srv.stream_delay)
                 else:
                     send_json(self, 200, resp)
 

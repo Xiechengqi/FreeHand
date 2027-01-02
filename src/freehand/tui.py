@@ -24,6 +24,7 @@ from prompt_toolkit.document import Document
 from prompt_toolkit.enums import EditingMode
 from prompt_toolkit.filters import Condition, vi_navigation_mode, vi_waiting_for_text_object_mode
 from prompt_toolkit.formatted_text import ANSI, to_formatted_text
+from prompt_toolkit.formatted_text.utils import split_lines
 from prompt_toolkit.history import History
 from prompt_toolkit.input.ansi_escape_sequences import ANSI_SEQUENCES
 from prompt_toolkit.key_binding import KeyBindings
@@ -52,7 +53,8 @@ from freehand.runtime import osutil
 
 Fragments = list[tuple[str, str]]
 SHORTCUTS = [("/", "commands"), ("@", "mention a file"), ("!", "shell command"),
-             ("enter", "send"), ("alt+enter", "new line"), ("↑ ↓", "history"), ("ctrl+r", "search history"),
+             ("enter", "send"), ("ctrl+x ctrl+s", "send now"), ("alt+enter", "new line"), ("↑ ↓", "history"),
+             ("ctrl+r", "search history"),
              ("ctrl+g", "edit in $EDITOR"), ("alt+p", "switch model"),
              ("esc", "stop the model"), ("esc esc", "rewind, or clear"), ("ctrl+o", "command output"),
              ("ctrl+v", "paste an image"), ("pgup pgdn", "scroll"), ("ctrl+f", "search"),
@@ -466,6 +468,11 @@ class ScreenLog:
                         break
         self.on_change()
 
+    def unselect(self) -> None:
+        with self.lock:
+            self.sel = None
+        self.on_change()
+
     def drag(self, row: int, col: int) -> None:
         with self.lock:
             if self.sel is None:
@@ -509,8 +516,10 @@ class ScreenLog:
             join = wrapped
         return textwrap.dedent("\n".join(out)) if len(out) > 1 else "\n".join(out)
 
-    def window(self) -> Window:
-        return Window(LogControl(self), wrap_lines=False)
+    def window(self, live: Callable[[], list[Fragments]] = lambda: []) -> Window:
+        """The pane. *live*: rows drawn right after the newest line, so that a short conversation has its blank
+        rows above the input and not in the middle of the thread."""
+        return Window(LogControl(self, live), wrap_lines=False, height=lambda: Dimension(preferred=len(live())))
 
 
 def cells(text: str, start: int, end: int) -> str:
@@ -667,14 +676,15 @@ class TypingRow(BufferControl):
 
 
 class LogControl(UIControl):
-    def __init__(self, log: ScreenLog) -> None:
-        self.log = log
+    def __init__(self, log: ScreenLog, live: Callable[[], list[Fragments]] = lambda: []) -> None:
+        self.log, self.live = log, live
 
     def create_content(self, width: int, height: int) -> UIContent:
         if width != self.log.width:
             self.log.width = width
             self.log.on_width(width)
-        lines = self.log.view(height)
+        live = self.live()[:height]
+        lines = self.log.view(height - len(live)) + live
         return UIContent(get_line=lambda i: lines[i], line_count=len(lines))
 
     def mouse_handler(self, mouse_event: MouseEvent) -> Any:
@@ -684,7 +694,10 @@ class LogControl(UIControl):
         elif kind == MouseEventType.SCROLL_DOWN:
             self.log.scroll(-3)
         elif kind == MouseEventType.MOUSE_DOWN and mouse_event.button == MouseButton.LEFT:
-            self.log.press(at.y, self._cell(at))
+            if self.live() and at.y >= self.log.height:      # scrolled back, a line out of sight is behind these rows
+                self.log.unselect()
+            else:
+                self.log.press(at.y, self._cell(at))
         elif kind == MouseEventType.MOUSE_MOVE and mouse_event.button == MouseButton.LEFT:
             self.log.drag(at.y, self._cell(at))
         elif kind == MouseEventType.MOUSE_UP and mouse_event.button not in (MouseButton.RIGHT, MouseButton.MIDDLE):
@@ -939,8 +952,8 @@ class InputArea:
         self.bar_origin = (0, 12)                          # where the footer's bar is: (column, cells)
         self.bar_kind = "wide"                             # meter.KINDS
         self.log = log
-        self.app = Application(layout=Layout(self._layout() if log is None else HSplit([log.window(), self._layout()]),
-                                             focused_element=self.input_window),
+        parts = self._layout() if log is None else HSplit([log.window(self._live), self._layout()])
+        self.app = Application(layout=Layout(parts, focused_element=self.input_window),
                                key_bindings=self._bindings(), style=style, erase_when_done=log is None,
                                before_render=lambda _: self._sync_question(),
                                full_screen=log is not None, refresh_interval=0.12, input=input, output=output,
@@ -1113,7 +1126,14 @@ class InputArea:
     def shell_mode(self) -> bool:
         return self.buffer.text.startswith("!")
 
+    def _suggestion(self) -> str:
+        if self.buffer.text or self.host.busy or self.finding or self.question or self.help:
+            return ""
+        return getattr(self.host, "suggestion", "")
+
     def _text_changed(self) -> None:
+        if self.buffer.text and getattr(self.host, "suggestion_turn", None) and not self.host.suggestion:
+            self.host.dismiss_suggestion()  # editing cancels a pending request, but hides a finished hint
         self.typed_at = time.monotonic() if self.buffer.text else 0.0    # a sent or emptied draft is not typing
         self.menu_closed = False
         self.help = False
@@ -1153,8 +1173,7 @@ class InputArea:
         self.menu_closed = not insert.endswith("/")
         return insert
 
-    def _submit(self) -> None:
-        text = self.buffer.text
+    def _remember(self, text: str) -> None:
         if text.strip():
             # what a placeholder stands for: recalled later, "[Pasted text #1 +60 lines]" pointed at nothing
             keep = getattr(self.host, "for_history", None)
@@ -1162,6 +1181,10 @@ class InputArea:
             strings = self.buffer.history.get_strings()
             if kept.strip() and (not strings or strings[-1] != kept):
                 self.buffer.history.append_string(kept)
+
+    def _submit(self) -> None:
+        text = self.buffer.text
+        self._remember(text)
         self.app.exit(result=text)
 
     def _placeholder(self, before: bool) -> tuple[int, int] | None:
@@ -1603,6 +1626,13 @@ class InputArea:
             else:
                 self._submit()
 
+        hint = typing & ~menu & Condition(lambda: bool(self._suggestion()))
+
+        @kb.add("tab", filter=hint)
+        @kb.add("right", filter=hint)
+        def _(event: Any) -> None:
+            self.buffer.insert_text(self._suggestion())
+
         @kb.add("tab", filter=menu & typing)
         def _(event: Any) -> None:
             self._accept_menu()
@@ -1661,6 +1691,13 @@ class InputArea:
             if hasattr(__import__("signal"), "SIGTSTP"):
                 event.app.suspend_to_background()
 
+        @kb.add("c-x", "c-s", filter=~menu & typing)
+        def _(event: Any) -> None:
+            text = self.buffer.text
+            if self.host.send_now(text):
+                self._remember(text)
+                self.buffer.reset()
+
         @kb.add("c-g", filter=~menu & typing)
         @kb.add("c-x", "c-e", filter=~menu & typing)
         def _(event: Any) -> None:
@@ -1675,6 +1712,9 @@ class InputArea:
                 self.help = False
             elif self.host.busy:
                 self.host.interrupt()
+            elif self._suggestion() or (not self.buffer.text and getattr(self.host, "suggestion_turn", None)):
+                self.host.dismiss_suggestion()
+                self.last_esc = 0.0
             elif time.time() - self.last_esc < 1.0:      # Esc Esc: clear the input, or rewind
                 self.last_esc = 0.0
                 if self.buffer.text:
@@ -1826,6 +1866,12 @@ class InputArea:
         return kb
 
     # ---- layout ------------------------------------------------------------------------------------------------ #
+    def _live(self) -> list[Fragments]:
+        """The thread's live end on the full screen: what the model is doing and the messages it has not read."""
+        if not self.host.busy or self.slam is not None:
+            return []
+        return [[("class:rule", " ┆")], *split_lines(self.host.activity())]
+
     def _layout(self) -> HSplit:
         busy = Condition(lambda: self.host.busy)
         staging = Condition(lambda: self.slam is not None)
@@ -1836,6 +1882,8 @@ class InputArea:
             return [("", "  ")]
 
         def placeholder() -> Fragments:
+            if hint := self._suggestion():
+                return [("class:placeholder", hint), ("class:dim", "  Tab ↹")]
             if self.host.busy:
                 return [("class:placeholder", "Write to the model; it reads this before its next step")]
             return [("class:placeholder", "Ask anything · / commands · @ files")]
@@ -1873,10 +1921,12 @@ class InputArea:
                          Window(FormattedTextControl(self._question_foot), dont_extend_height=True)])
         rule = lambda: "class:rule.shell" if self.shell_mode() else "class:rule"     # noqa: E731
         return HSplit([
-            Window(FormattedTextControl(lambda: [("class:rule", " ┆")] if self.host.busy else []), height=1),
+            Window(FormattedTextControl(lambda: [("class:rule", " ┆")] if self.host.busy and (
+                self.log is None or self.slam is not None) else []), height=1),
             ConditionalContainer(HSplit([Window(FormattedTextControl(self.host.activity), dont_extend_height=True,
                                                 wrap_lines=False),
-                                         Window(height=1)]), filter=busy & ~staging),
+                                         Window(height=1)]),      # on the full screen it is part of the log: _live
+                                 filter=busy & ~staging & Condition(lambda: self.log is None)),
             ConditionalContainer(Window(FormattedTextControl(self._question_text), dont_extend_height=True,
                                         wrap_lines=True),
                                  filter=Condition(lambda: bool(self._pending_questions())) & ~answering),
@@ -1928,9 +1978,10 @@ class InputArea:
     def _help(self) -> Fragments:
         """The shortcuts in as many columns as fit, each key in its own column so the eye can run down them."""
         width = self._width()
-        key_w = max(get_cwidth(k) for k, _ in SHORTCUTS) + 1
-        what_w = max(get_cwidth(w) for _, w in SHORTCUTS) + 1
-        cols = max(1, min(3, (width - 1) // (2 + key_w + what_w)))
+        # A two-key sequence can use the space beside its short description without widening every column.
+        key_w = max(get_cwidth(k) for k, _ in SHORTCUTS if " " not in k) + 1
+        cell_w = max(max(key_w, get_cwidth(k) + 1) + get_cwidth(w) for k, w in SHORTCUTS) + 1
+        cols = max(1, min(3, (width - 1) // (2 + cell_w)))
         rows = -(-len(SHORTCUTS) // cols)
         lines: list[Fragments] = []
         for r in range(rows):                                   # filled down the columns: related keys stay together
@@ -1939,8 +1990,9 @@ class InputArea:
                 i = c * rows + r
                 if i < len(SHORTCUTS):
                     key, what = SHORTCUTS[i]
-                    line += [("class:key", "  " + pad(key, key_w)), ("class:dim", pad(what, what_w))]
-            lines.append(line)
+                    label = pad(key + " ", key_w)
+                    line += [("class:key", "  " + label), ("class:dim", pad(what, cell_w - get_cwidth(label)))]
+            lines.append(_clip_fragments(line, width) if width < 2 + cell_w else line)
         available = max(2, _rows(self.app) - 5 - (2 if self.host.busy else 0))
         paged = len(lines) > available
         count = available - 1 if paged else available
@@ -1969,7 +2021,8 @@ class InputArea:
             return [("class:prompt.shell", "! shell"),
                     ("class:dim", " · the model sees the output · !! keeps it private")]
         if self.host.busy:
-            return [("class:dim", "enter queues a message")]
+            return [("class:dim", "enter queues · ctrl-x ctrl-s sends now" if self.buffer.text.strip()
+                     else "enter queues a message")]
         return [("class:dim", "? for shortcuts")]
 
     def _status_line(self) -> str | None:
@@ -2445,6 +2498,82 @@ def wait(label: str, work: Callable[[], Any], *, style: Any, input: Any = None, 
     if "error" in box:
         raise box["error"]
     return True, box.get("result")
+
+
+def side_answer(question: str, work: Callable[[Callable[[str], None]], str],
+                render: Callable[[str, int], list[Fragments]], after: Callable[[], str],
+                activity: Callable[[], Fragments], *, style: Any, input: Any, output: Any,
+                log: ScreenLog | None) -> None:
+    """Keep the answer out of scrollback while the main turn continues drawing above it. *after*: why the
+    finished answer is missing or incomplete, if it is. *activity*: the main turn's line, [] when it is over."""
+    offset = 0
+    kb = KeyBindings()
+    partial = ""
+    done = False
+    cached = ("", 0)
+    lines: list[Fragments] = []
+    copied = False
+
+    def add(delta: str) -> None:
+        nonlocal partial
+        partial += delta
+
+    def run() -> None:
+        nonlocal partial, done
+        partial = work(add)
+        done = True
+
+    def body() -> Fragments:
+        nonlocal offset, cached, lines
+        width = max(10, _columns(app) - 6)
+        ending = [line for part in after().split("\n") for line in textwrap.wrap(part, width)] if done else []
+        above = "".join(text for _, text, *_ in activity()).count("\n") + 2
+        height = max(1, _rows(app) - 9 - above - len(ending))
+        current = (partial, width)
+        if current != cached or done and not partial:
+            lines = render(*current) if current[0] else [] if done else [[("class:dim", "Asking…")]]
+            cached = current
+        offset = max(0, min(offset, len(lines) - height))
+        out = [("class:dim", "  /btw "), ("class:bold", fit(" ".join(question.split()), width - 4) + "\n")]
+        for line in lines[offset:offset + height]:
+            out += [("", "\n    "), *line]
+        out += [("class:dim", "\n    " + line) for line in ending]
+        keys = (["↑↓ to scroll"] if len(lines) > height else []) + (
+            ["copied" if copied else "c to copy"] if done and partial else []) + [
+            "esc to close" if done else "esc to cancel"]
+        return out + [("class:dim", "\n\n  " + " · ".join(keys))]
+
+    @kb.add("c")
+    def copy(event: Any) -> None:
+        nonlocal copied
+        if done and partial:
+            copy_to_clipboard(partial, event.app.output)
+            copied = True
+
+    @kb.add("up")
+    @kb.add("down")
+    @kb.add("pageup")
+    @kb.add("pagedown")
+    def scroll(event: Any) -> None:
+        nonlocal offset
+        key = event.key_sequence[-1].key
+        step = max(1, _rows(app) - 8) if key in (Keys.PageUp, Keys.PageDown) else 1
+        offset += -step if key in (Keys.Up, Keys.PageUp) else step
+
+    @kb.add("escape", eager=True)
+    @kb.add("enter")
+    @kb.add("c-c")
+    @kb.add("c-d")
+    def close(event: Any) -> None:
+        event.app.exit()
+
+    working = Condition(lambda: bool(activity()))
+    parts = [ConditionalContainer(Window(FormattedTextControl(activity), dont_extend_height=True), filter=working),
+             ConditionalContainer(Window(height=1), filter=working),
+             Window(char="─", height=1, style="class:rule"),
+             Window(FormattedTextControl(body), dont_extend_height=True, wrap_lines=False)]
+    app = _modal(parts, kb, style=style, input=input, output=output, log=log, refresh=0.1)
+    run_question(app, pre_run=lambda: threading.Thread(target=run, name="freehand-btw", daemon=True).start())
 
 
 def _rows(app: Application[Any]) -> int:

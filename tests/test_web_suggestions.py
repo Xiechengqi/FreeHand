@@ -48,7 +48,7 @@ def test_no_request_by_default_while_busy_or_with_a_draft_and_settings_require_c
     ui.click(page, SWITCH)
     page.wait_for("Boolean(document.querySelector('dialog.stacked[open]'))")
     warning = page.eval("document.querySelector('dialog.stacked').textContent")
-    assert "may increase your costs" in warning and "separate request" in warning
+    assert all(words in warning for words in ("separate request", "prompt cache", "can still add some cost"))
     assert session.read_settings().get("next_question") is None
     ui.key(page, "Escape")
     assert session.read_settings().get("next_question") is None

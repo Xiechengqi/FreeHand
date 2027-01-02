@@ -296,17 +296,26 @@ To turn off [structured questions](usage.md#questions-from-the-model), disable
 in `~/.freehand/config.json`. This applies to all interactive sessions, including the terminal. The default is `true`.
 When disabled, the model can still ask a question in a normal reply, which ends the turn.
 
-### Optional next-question suggestions (web and desktop)
+### Optional next-message suggestions
 
-**Settings → General → Next question** is off by default. Enabling it asks you to confirm the potential cost
-for all conversations. The setting is `"next_question": true` in `~/.freehand/config.json`. It has no effect on
-headless or terminal agent runs.
+**Settings → General → Next question**, or `/suggestions` in the terminal, is off by default and applies to all
+conversations, in the terminal, web and desktop. The setting is `"next_question": true` in `~/.freehand/config.json`.
+Headless runs never ask for a suggestion.
 
-After a successful reply, an open conversation with an empty composer may request one short suggestion from its
-own model, using only bounded, recent user/assistant text. This is a separate inference request, not free UI
-completion: it cannot be assumed to reuse the main conversation's prompt cache. It uses the same service and
-sign-in as the conversation, and may incur extra charges or subscription usage. Its usage is **not included** in
-the conversation's token/cost counter. Cancelling cannot refund tokens already processed by the service.
+After a successful reply, an idle conversation with an empty input may ask its own model for one short suggestion. The
+request is the conversation's last one with its reply and an instruction after it: same model, tools and settings, so
+that the provider can read it from its prompt cache. Nobody asked for this request, so Freehand does not send it when it
+would be billed in full. Before sending, all of these must hold:
+
+- The provider reported that its cache held most of the last request. A service that reports no cache use gets none.
+- That request started less than four minutes ago. Anthropic keeps an entry for five.
+- The new request begins exactly as that one did, compared item by item with the record of what was sent. Switching
+  the model, changing the effort or editing the context therefore skips the suggestion.
+
+No provider can promise a hit. If the answer shows that the cache was missed, or two requests in a row give no usable
+answer, suggestions end in that conversation until its model or settings change. A suggestion can still add some cost
+or subscription usage, which is **not included** in the conversation's token and cost counter. Cancelling cannot refund
+tokens the service has already processed. Your draft is never sent.
 
 A suggestion appears in grey, not in the draft or transcript. Only **Tab** or **Right** accepts it into the
 editor; clicking only focuses the editor. **Enter does not accept or send a grey suggestion**. Type, attach a file,
@@ -318,7 +327,7 @@ explicitly dismisses it for this turn.
 
 Each completed turn permits at most one attempt. The service caches the result (including empty, failed and
 cancelled attempts) so reloads, reconnects and multiple tabs do not start another request for that turn. Background
-requests have no tools or hooks, do not edit the main context, do not retry, and are cancelled after 15 seconds.
+requests never run tools or hooks, do not edit the main context, do not retry, and are cancelled after 15 seconds.
 A model may return nothing when no natural follow-up is implied; suggestions are never a promise of a next task.
 
 ### Optional context compaction

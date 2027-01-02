@@ -1,4 +1,13 @@
 export default {
+  "This connection does not support side questions.": "이 연결에서는 곁가지 질문을 지원하지 않습니다.",
+  "Stopped after 2 minutes. The answer may be incomplete.": "2분이 지나 중지했습니다. 답변이 불완전할 수 있습니다.",
+  "The answer was cut off before it finished.": "답변이 끝나기 전에 잘렸습니다.",
+  "The model tried to use a tool instead of answering. Try rephrasing the question.":
+    "모델이 답변하지 않고 도구를 사용하려고 했습니다. 질문을 바꿔 다시 시도하세요.",
+  "No answer was returned.": "답변이 반환되지 않았습니다.",
+  "Side question": "별도 질문",
+  "Side questions take text only.": "별도 질문에는 텍스트만 입력할 수 있습니다.",
+  "ask about the current context (separate request, tools disabled)": "현재 맥락에 관해 질문하기(별도 요청, 도구 비활성화)",
   "$1 d": "$1일",
   "$1 turns · $2–$3 of $4": "$1턴 · 전체 $4턴 중 $2–$3",
   "Turn $1: $2": "$1번째 턴: $2",
@@ -145,7 +154,9 @@ export default {
   "Add “$1”": "“$1” 추가",
   "Added": "추가됨",
   "Additional folder added": "추가 폴더 등록됨",
+  "Additional folder added; file access is off": "추가 폴더를 등록했습니다. 파일 접근은 허용되지 않았습니다",
   "Additional folder removed": "추가 폴더 제거됨",
+  "Additional folder removed and file access revoked": "추가 폴더를 제거하고 파일 접근 권한을 취소했습니다",
   "Additional folders": "추가 폴더",
   "Additional folders…": "추가 폴더…",
   "Address": "주소",
@@ -522,6 +533,9 @@ export default {
   "Feedback added to draft": "초안에 피드백 추가됨",
   "Fetch": "페치",
   "Fewer providers": "제공업체 간략히 보기",
+  "File access allowed across this project": "이 프로젝트 전체에서 파일 접근을 허용했습니다",
+  "File access allowed for this conversation": "이 대화에서 파일 접근을 허용했습니다",
+  "File access revoked": "파일 접근 권한을 취소했습니다",
   "File path copied": "파일 경로 복사됨",
   "File preview": "파일 미리 보기",
   "File preview unavailable. Your selection has not changed.": "파일을 미리 볼 수 없습니다. 선택 항목은 변경되지 않았습니다.",
@@ -1048,6 +1062,8 @@ export default {
   "Review feedback": "리뷰 피드백",
   "Reviewed ones leave this list; All still has them.": "검토한 항목은 이 목록에서 사라지지만 ‘전체’에서는 계속 볼 수 있습니다.",
   "Rewind": "되감기",
+  "Rewound, but no saved context was found, so the model may still remember some of what came after this message.":
+    "되감았지만 저장된 컨텍스트를 찾지 못해, 모델이 이 메시지 이후의 내용을 일부 기억하고 있을 수 있습니다.",
   "Rewound": "되감기 완료",
   "Room between lines of lists and messages": "목록과 메시지의 줄 간격",
   "Run `gcloud auth application-default login`, and install freehand-ai[vertex].":
@@ -1289,11 +1305,11 @@ export default {
   "This is a binary file or not UTF-8 text. Download it or open it with an app instead.":
     "바이너리 파일이거나 UTF-8 텍스트가 아닙니다. 다운로드하거나 앱에서 여세요.",
   "This is the folder Freehand was opened in: it stays": "Freehand를 연 폴더이므로 제거할 수 없습니다",
-  ["This may increase your costs. Each suggestion sends recent messages to that conversation's model in "
-    + "a separate request, not included in its cost counter. Cancelling cannot undo tokens already billed. "
-    + "Suggestions never send themselves."]:
-    "비용이 늘어날 수 있습니다. 제안을 생성할 때마다 최근 대화 내용을 해당 대화의 모델에 별도 요청으로 보냅니다. 이 요청의 비용은 대화 비용 집계에 포함되지 않습니다. 취소해도 "
-      + "이미 청구된 토큰 비용은 취소되지 않습니다. 제안이 자동으로 전송되는 일은 없습니다.",
+  ["Each suggestion sends the conversation to its model once more, in a separate request not included "
+    + "in its cost counter. Freehand sends it only when the prompt cache should cover most of it, and "
+    + "stops in a conversation where that fails. It can still add some cost. Suggestions never send themselves."]:
+    "제안할 때마다 대화를 해당 모델에 한 번 더 보냅니다. 별도의 요청이며 대화의 비용 표시에는 포함되지 않습니다. Freehand는 프롬프트 캐시로 대부분을 처리할 수 있을 때만 "
+      + "요청을 보내고, 그렇지 못한 대화에서는 제안을 중단합니다. 그래도 약간의 비용이 들 수 있습니다. 제안이 자동으로 전송되는 일은 없습니다.",
   "This model inherits connection defaults. Empty output uses the runtime default.":
     "이 모델은 연결의 기본값을 상속합니다. 출력 값을 비워 두면 런타임 기본값이 적용됩니다.",
   "This month": "이번 달",
@@ -1330,6 +1346,8 @@ export default {
     "MCP 서버에서 제공하는 도구입니다. 모델은 bash에서 freehand mcp로 이 도구에 접근합니다.",
   "Trash": "휴지통",
   "Trash is empty.": "휴지통이 비어 있습니다.",
+  "Retry compaction and continue": "압축 재시도 후 계속",
+  "Your messages are saved. Retrying may incur charges.": "메시지가 저장되었습니다. 재시도 시 비용이 발생할 수 있습니다.",
   "Try again": "다시 시도",
   "Turn on the models to list. Until then the picker shows everything the service offers.":
     "목록에 표시할 모델을 켜세요. 모델을 켜기 전까지는 선택 목록에 서비스가 제공하는 모든 모델이 표시됩니다.",
@@ -1716,4 +1734,13 @@ export default {
   "Remove worktree?": "작업 트리를 삭제할까요?",
   "Remove skill?": "스킬을 삭제할까요?",
   "restored": "복원됨",
+  "Ask a side question": "곁가지 질문하기",
+  "Ask about this conversation without interrupting it. The model answers from what it has already seen.":
+    "대화를 중단하지 않고 이 대화에 대해 질문하세요. 모델은 이미 본 내용을 바탕으로 답합니다.",
+  "Temporary: not saved, and cleared when the page reloads": "임시 대화: 저장되지 않으며 페이지를 새로고침하면 지워집니다",
+  "ask a side question without interrupting the model": "모델을 중단하지 않고 곁가지 질문하기",
+  "Add files and more": "파일 및 기타 추가",
+  "Send now": "지금 보내기",
+  "Stop the current step and send the waiting messages now": "현재 단계를 중지하고 대기 중인 메시지를 지금 보내기",
+  "The model has read it already.": "모델이 이미 메시지를 읽었습니다.",
 };
